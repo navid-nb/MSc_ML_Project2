@@ -20,15 +20,8 @@
 -- ============================================================================
 
 SELECT
+    secid,              -- (secid) Security ID
     date,               -- (date) Date of this option volume
-    cusip,              -- (cusip) CUSIP
-    ticker,             -- (ticker) Ticker
-    sic,                -- (sic) SIC
-    index_flag,         -- (index_flag) Index Flag
-    exchange_d,         -- (exchange_d) Exchange Designator
-    class,              -- (class) Class Designator
-    issue_type,         -- (issue_type) Issue Type
-    industry_group,     -- (industry_group) Industry Group
     cp_flag,            -- (cp_flag) Call/Put Flag
     volume,             -- (volume) Volume
     open_interest       -- (open_interest) Open Interest
@@ -38,9 +31,12 @@ FROM optionm.opvold
 WHERE 
     date >= '{start_date}'
     AND date <= '{end_date}'
-    AND ticker LIKE '{ticker}'
+    AND secid IN (
+        SELECT secid FROM optionm.secnmd 
+        WHERE ticker = '{ticker}' AND effect_date <= '{end_date}'
+    )
 
 ORDER BY 
-    ticker ASC,
+    secid ASC,
     date ASC;
 

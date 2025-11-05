@@ -2659,13 +2659,13 @@ print(crisis_df.to_string(index=False))
 ### Week 1: Data Engineering & Feature Construction (Nov 6-12)
 
 #### Day 1 (Monday): Project Setup & Data Loading
-- [OK] **Task 1.1:** Set up project repository structure
-  - Create folders: `data/`, `notebooks/`, `data/`, `outputs/`
+- [x] **Task 1.1:** Set up project repository structure
+  - Create folders: `data/`, `notebooks/`, `functions/`, `outputs/`, `lecture notes/`
   - Initialize Git repository
   - Create `requirements.txt` with dependencies
   
 - [ ] **Task 1.2:** Test data loader functions
-  - Verify all 12 SQL migration files work
+  - Verify all 7 SQL migration files work
   - Load small date ranges (2020-2023) for SPX
   - Check for missing data / NaN values
   - **Deliverable:** `01_data_loading.ipynb` with sample data
