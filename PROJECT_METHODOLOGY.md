@@ -2662,14 +2662,13 @@ print(crisis_df.to_string(index=False))
 - [x] **Task 1.1:** Set up project repository structure
   - Create folders: `data/`, `notebooks/`, `functions/`, `outputs/`, `lecture notes/`
   - Initialize Git repository
-  - Setup `02_data_loading.ipynb` to explore relevant tables from OptionMetrics and CBOE
   - Create `requirements.txt` with dependencies
   
 - [ ] **Task 1.2:** Test data loader functions
   - Verify all 7 SQL migration files work
-  - Load small date ranges (2020-2023) for SPX
+  - Load small date ranges (20219-2022) for SPX
   - Check for missing data / NaN values
-  - **Deliverable:** `02_data_loading.ipynb` with sample data
+  - **Deliverable:** `01_data_loading.ipynb` with sample data
 
 #### Day 2 (Tuesday): IV Surface Feature Engineering (F1-F6)
 - [ ] **Task 1.3:** Load `volsurf` data for SPX (2010-2024)

@@ -332,11 +332,12 @@ SELECT * FROM (
         )
         
         # Execute query
-        df = self._execute_query(query, date_cols=['date', 'exdate', 'last_date'])
+        df = self._execute_query(query, date_cols=['date', 'exdate'])
         
         print(f"✓ Loaded {len(df):,} rows from opprcd")
         print(f"  Date range: {df['date'].min()} to {df['date'].max()}")
-        print(f"  Unique contracts: {df['optionid'].nunique():,}")
+        print(f"  Unique strikes: {df['strike_price'].nunique():,}")
+        print(f"  Call/Put split: {df['cp_flag'].value_counts().to_dict()}")
         
         return df
     
@@ -675,7 +676,7 @@ def load_all_essential_data(
         - 'opvold': Option volume (for F13-F14, F16)
         - 'opprcd': Option prices (for F15)
         - 'zerocd': Risk-free rates
-        - 'forward_price': Forward prices (validation)
+        - 'fwdprd': Forward prices (validation)
         - 'vix': VIX data (for F18)
     
     Example:
@@ -695,7 +696,7 @@ def load_all_essential_data(
             'opvold': loader.load_opvold(ticker, start_date, end_date),
             'opprcd': loader.load_opprcd(ticker, start_date, end_date),
             'zerocd': loader.load_zerocd(start_date, end_date),
-            'forward_price': loader.load_forward_price(ticker, start_date, end_date),
+            'fwdprd': loader.load_forward_price(ticker, start_date, end_date),
             'vix': loader.load_vix(start_date, end_date),
         }
     
@@ -937,28 +938,45 @@ def load_and_save_project_data(
         run_folder = _create_run_folder(raw_data_dir)
         print(f"📁 Created run folder: {run_folder.name}\n")
         
-        # Load all data from WRDS
+        # Load and save each dataset incrementally (safer if crashes)
         print("🔗 Connecting to WRDS and loading data...\n")
-        data = load_all_essential_data(ticker, start_date, end_date)
-        
-        # Save all datasets
-        print("\n" + "="*70)
-        print("💾 SAVING DATA TO DISK")
+        print("💾 Each dataset will be saved immediately after loading\n")
         print("="*70)
         
-        for name, df in data.items():
-            filepath = run_folder / name
-            print(f"  Saving {name:12s}...", end=" ")
-            _save_dataset(df, filepath, save_format)
+        data = {}
+        
+        with OptionMetricsLoader() as loader:
+            # Define dataset loading order
+            datasets_to_load = [
+                ('vix', lambda: loader.load_vix(start_date, end_date)),
+                ('volsurf', lambda: loader.load_volsurf(ticker, start_date, end_date)),
+                ('secprd', lambda: loader.load_secprd(ticker, start_date, end_date)),
+                ('opvold', lambda: loader.load_opvold(ticker, start_date, end_date)),
+                ('zerocd', lambda: loader.load_zerocd(start_date, end_date)),
+                ('fwdprd', lambda: loader.load_forward_price(ticker, start_date, end_date)),
+                ('opprcd', lambda: loader.load_opprcd(ticker, start_date, end_date)),  # Load last (slowest)
+            ]
             
-            # Get file size
-            if save_format == 'parquet':
-                file_size = (filepath.parent / f"{filepath.name}.parquet").stat().st_size
-            else:
-                file_size = (filepath.parent / f"{filepath.name}.csv").stat().st_size
-            
-            size_mb = file_size / (1024 * 1024)
-            print(f"✓ {size_mb:>6.2f} MB")
+            for name, load_func in datasets_to_load:
+                # Load the dataset
+                df = load_func()
+                data[name] = df
+                
+                # Save immediately
+                filepath = run_folder / name
+                print(f"\n💾 Saving {name:12s}...", end=" ")
+                _save_dataset(df, filepath, save_format)
+                
+                # Get file size
+                if save_format == 'parquet':
+                    file_size = (filepath.parent / f"{filepath.name}.parquet").stat().st_size
+                else:
+                    file_size = (filepath.parent / f"{filepath.name}.csv").stat().st_size
+                
+                size_mb = file_size / (1024 * 1024)
+                print(f"✓ {size_mb:>6.2f} MB ({len(df):,} rows)")
+        
+        print("\n" + "="*70)
         
         # Save metadata
         metadata_file = run_folder / 'metadata.txt'

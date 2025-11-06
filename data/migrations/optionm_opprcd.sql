@@ -29,30 +29,17 @@
 SELECT
     secid,              -- (secid) Security ID
     date,               -- (date) The Date of this Price
-    symbol,             -- (symbol) Option Symbol
-    symbol_flag,        -- (symbol_flag) 0=Old option notation 1=New OSI symbol
     exdate,             -- (exdate) Expiration Date of the Option
-    last_date,          -- (last_date) Date on Which the Option Last Traded
     cp_flag,            -- (cp_flag) C=Call, P=Put
     strike_price,       -- (strike_price) Strike Price of the Option Times 1000
-    best_bid,           -- (best_bid) Highest Closing Bid Across All Exchanges
-    best_offer,         -- (best_offer) Lowest Closing Ask Across All Exchanges
-    volume,             -- (volume) Volume
-    open_interest,      -- (open_interest) Open Interest for the Option
-    impl_volatility,    -- (impl_volatility) Implied Volatility of the Option
     delta,              -- (delta) Delta of the Option
     gamma,              -- (gamma) Gamma of the Option
     vega,               -- (vega) Vega/Kappa of the Option
     theta,              -- (theta) Theta of the Option
-    optionid,           -- (optionid) Unique ID for the Option Contract
-    cfadj,              -- (cfadj) Cumulative Adjustment Factor
-    am_settlement,      -- am_settlement
-    contract_size,      -- contract_size
-    ss_flag,            -- (ss_flag) Settlement Flag: 0=Standard, 1=Non-std, E=Non-std Exp. Date
-    forward_price,      -- forward_price
-    expiry_indicator,   -- expiry_indicator
-    root,               -- (root) Root of the Option Symbol
-    suffix              -- (suffix) Suffix of the Option Symbol
+    best_bid,           -- (best_bid) Highest Closing Bid Across All Exchanges
+    best_offer,         -- (best_offer) Lowest Closing Ask Across All Exchanges
+    volume,             -- (volume) Volume
+    contract_size       -- (contract_size) Contract Size
 
 FROM {table_name}
 
