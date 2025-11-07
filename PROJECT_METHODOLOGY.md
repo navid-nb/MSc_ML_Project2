@@ -2664,18 +2664,18 @@ print(crisis_df.to_string(index=False))
   - Initialize Git repository
   - Create `requirements.txt` with dependencies
   
-- [ ] **Task 1.2:** Test data loader functions
+- [x] **Task 1.2:** Test data loader functions
   - Verify all 7 SQL migration files work
   - Load small date ranges (20219-2022) for SPX
   - Check for missing data / NaN values
   - **Deliverable:** `01_data_loading.ipynb` with sample data
 
 #### Day 2 (Tuesday): IV Surface Feature Engineering (F1-F6)
-- [ ] **Task 1.3:** Load `volsurf` data for SPX (2010-2024)
+- [x] **Task 1.3:** Load `volsurf` data for SPX (2010-2024)
   - Filter for specific maturities: 30d, 60d, 90d
   - Filter for specific deltas: -50Δ to +50Δ
   
-- [ ] **Task 1.4:** Calculate IV surface features
+- [x] **Task 1.4:** Calculate IV surface features
   - F1: `iv_atm_30d` (ATM 30-day IV)
   - F2: `iv_term_slope` (90d - 30d)
   - F3: `put_skew_25d` (25Δ put - ATM)
@@ -2684,13 +2684,13 @@ print(crisis_df.to_string(index=False))
   - F6: `atm_iv_change_5d` (5-day momentum)
   - **Deliverable:** `calculate_iv_surface_features()` function
   
-- [ ] **Task 1.5:** Validate features
+- [x] **Task 1.5:** Validate features
   - Check summary statistics (mean, std, min, max)
   - Plot time series for sanity check
   - Identify outliers
 
 #### Day 3 (Wednesday): Historical Vol & Microstructure Features (F7-F16)
-- [ ] **Task 1.6:** Load `secprd` data for SPX
+- [x] **Task 1.6:** Load `secprd` data for SPX
   - Calculate log returns
   - Calculate OHLC-based measures
   
