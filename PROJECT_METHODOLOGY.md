@@ -2703,33 +2703,33 @@ print(crisis_df.to_string(index=False))
   - F12: `parkinson_vol_30d` (OHLC-based)
   - **Deliverable:** `calculate_historical_vol_features()` function
   
-- [ ] **Task 1.8:** Load `opvold` data
+- [x] **Task 1.8:** Load `opvold` data
   
-- [ ] **Task 1.9:** Microstructure features (Part 1)
+- [x] **Task 1.9:** Microstructure features (Part 1)
   - F13: `put_call_volume_ratio`
   - F14: `put_call_oi_ratio`
   - **Deliverable:** Partial microstructure function
 
 #### Day 4 (Thursday): Complete Microstructure & External Features (F15-F19)
-- [ ] **Task 1.10:** Load `opprcd` data (may be large, sample if needed)
+- [x] **Task 1.10:** Load `opprcd` data (may be large, sample if needed)
   
-- [ ] **Task 1.11:** Microstructure features (Part 2)
+- [x] **Task 1.11:** Microstructure features (Part 2)
   - F15: `atm_put_bid_ask_spread`
   - F16: `otm_put_volume_surge`
   - **Deliverable:** Complete `calculate_microstructure_features()` function (4 features total)
   
-- [ ] **Task 1.12:** Download external data
+- [x] **Task 1.12:** Download external data
   - VIX from CBOE or Yahoo Finance
-  - 3-month T-bill rates from FRED (for risk-free rate / cash return)
+  - [ignored!] 3-month T-bill rates from FRED (for risk-free rate / cash return)
   
-- [ ] **Task 1.13:** External features (F18)
+- [x] **Task 1.13:** External features (F18)
   - F18: `vix_level`
 
 #### Day 5 (Friday): Price Features & Target Variable Construction (F19-F20)
-- [ ] **Task 1.14:** Price dynamics features
+- [x] **Task 1.14:** Price dynamics features
   - F19: `spx_return_20d`
   - F20: `spx_max_drawdown_30d` (CRITICAL for constraint monitoring)
-  - **Deliverable:** `calculate_price_features()` function
+  - **Deliverable:** `calculate_market_context_features` function
   
 - [ ] **Task 1.15:** Create target variables
   - Target A: 30-day forward realized volatility
