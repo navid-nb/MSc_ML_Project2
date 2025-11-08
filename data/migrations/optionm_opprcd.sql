@@ -28,6 +28,7 @@
 
 SELECT
     secid,              -- (secid) Security ID
+    optionid,          -- (optionid) Option Contract ID
     date,               -- (date) The Date of this Price
     exdate,             -- (exdate) Expiration Date of the Option
     cp_flag,            -- (cp_flag) C=Call, P=Put
@@ -39,7 +40,9 @@ SELECT
     best_bid,           -- (best_bid) Highest Closing Bid Across All Exchanges
     best_offer,         -- (best_offer) Lowest Closing Ask Across All Exchanges
     volume,             -- (volume) Volume
-    contract_size       -- (contract_size) Contract Size
+    contract_size,      -- (contract_size) Contract Size
+    open_interest,      -- (open_interest) Open Interest
+    impl_volatility    -- (impl_volatility) Implied Volatility
 
 FROM {table_name}
 
@@ -50,4 +53,21 @@ WHERE
         SELECT secid FROM optionm.secnmd 
         WHERE ticker = '{ticker}' AND effect_date <= '{end_date}'
     )
+    -- ========================================================================
+    -- FILTER: Remove rows with NULL Greeks and implied volatility
+    -- ========================================================================
+    -- NULL values in Greeks (delta, gamma, vega, theta) and impl_volatility 
+    -- indicate that OptionMetrics could not reliably calculate these values.
+    -- This typically occurs for:
+    --   1. Deep out-of-the-money or in-the-money options with no reliable pricing
+    --   2. Illiquid options with insufficient market data or wide bid-ask spreads
+    --   3. Options with zero or near-zero volume and questionable quotes
+    -- 
+    -- These rows are practically UNUSABLE, Filtering right here would reduce the output size.
+    -- ========================================================================
+    AND delta IS NOT NULL
+    AND gamma IS NOT NULL
+    AND vega IS NOT NULL
+    AND theta IS NOT NULL
+    AND impl_volatility IS NOT NULL
 

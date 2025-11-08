@@ -29,7 +29,7 @@ SELECT
     date,               -- (date) The Date for this price record
     expiration,         -- (expiration) The expiration date of the option
     amsettlement,       -- (amsettlement) AM Settlement Flag
-    forwardprice        -- (forwardprice) Forward Price
+    forwardprice        -- (forwardprice) Forward Price (multiplied by 1000 like strikes)
 
 FROM {table_name}
 
