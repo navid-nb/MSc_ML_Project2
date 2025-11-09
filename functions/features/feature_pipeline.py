@@ -15,20 +15,26 @@ import os
 
 def _truncate_leading_trailing_nans(df: pd.DataFrame) -> Tuple[pd.DataFrame, int, int]:
     """
-    Remove leading and trailing rows that contain NaN values stemming from rolling calculations.
+    Remove leading and trailing rows containing NaN values from rolling calculations.
     
-    Truncates the dataframe from the beginning until the first row with NO NaNs,
-    and from the end until the last row with NO NaNs.
+    Truncates the dataframe from the beginning until the first complete row (no NaNs),
+    and from the end until the last complete row (no NaNs). Prints a summary report
+    showing the original shape, rows removed from start/end, and final shape.
     
-    Parameters:
-    -----------
+    Parameters
+    ----------
     df : pd.DataFrame
         Input dataframe to truncate
     
-    Returns:
-    --------
-    truncated_df: pd.DataFrame
-        - Truncated dataframe with no leading/trailing NaN rows
+    Returns
+    -------
+    pd.DataFrame
+        Truncated dataframe with no leading or trailing rows containing NaN values
+    
+    Notes
+    -----
+    - Prints truncation statistics to console
+    - Identifies complete rows as those with zero NaN values across all columns
     """
     # Count NaN values per row
     nan_counts = df.isna().sum(axis=1)
@@ -54,18 +60,27 @@ def _truncate_leading_trailing_nans(df: pd.DataFrame) -> Tuple[pd.DataFrame, int
 
 def _forward_fill_nans(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Forward fill all NaN values in the dataframe and report what was filled.
+    Forward fill all NaN values in the dataframe and print a fill report.
     
-    Parameters:
-    -----------
+    Applies pandas forward fill (ffill) to propagate the last valid observation
+    forward. Prints a detailed report showing NaN counts before filling, after
+    filling, and the number of NaNs filled per column. Warns if NaNs remain
+    after filling (e.g., leading NaNs with no prior values).
+    
+    Parameters
+    ----------
     df : pd.DataFrame
         Input dataframe with potential NaN values
     
-    Returns:
-    --------
-    Tuple[pd.DataFrame, pd.DataFrame]
-        - DataFrame with forward-filled values
-        - Report DataFrame showing NaN counts before filling, after filling, and filled count per column
+    Returns
+    -------
+    pd.DataFrame
+        DataFrame with forward-filled values
+    
+    Notes
+    -----
+    - Prints a detailed fill report to console
+    - Issues warning if NaNs remain after forward fill
     """
     # Count NaNs before filling
     nans_before = df.isna().sum()
@@ -103,21 +118,25 @@ def _forward_fill_nans(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
 
 def create_final_matrix(df_list: List[pd.DataFrame], dir_path: str = None) -> pd.DataFrame:
     """
-    Concatenate multiple dataframes with datetime indices on the union of all dates.
-    Optionally save each input DataFrame and the final result as parquet files.
-
-    Parameters:
-    -----------
+    Concatenate multiple dataframes on union of all dates and clean NaN values.
+    
+    Performs outer join concatenation of input dataframes on datetime indices,
+    truncates leading/trailing NaN rows, forward fills remaining NaNs, and
+    optionally saves the result to parquet format.
+    
+    Parameters
+    ----------
     df_list : List[pd.DataFrame]
-        List of dataframes to concatenate. Each must have a datetime index.
+        List of dataframes to concatenate. Each must have a DatetimeIndex.
     dir_path : str, optional
-        Directory path where to save the input dataframes and final dataframe (default None).
-        If provided, parquet files are saved with filenames df_0.parquet, df_1.parquet, ..., final_df.parquet
-
-    Returns:
-    --------
+        Directory path to save the final matrix as 'final_matrix.parquet'.
+        If None (default), no file is saved.
+    
+    Returns
+    -------
     pd.DataFrame
-        Concatenated dataframe with sorted datetime index containing union of all dates.
+        Concatenated and cleaned dataframe with sorted datetime index containing
+        the union of all dates from input dataframes
     """
     # Input validations as before
     if not isinstance(df_list, list):

@@ -2694,7 +2694,7 @@ print(crisis_df.to_string(index=False))
   - Calculate log returns
   - Calculate OHLC-based measures
   
-- [ ] **Task 1.7:** Historical volatility features (6 features)
+- [⚠️] **Task 1.7:** Historical volatility features (6 features)
   - F7: `realized_vol_30d` (from 5-min intraday data)
   - F8: `bipower_variation_30d` (from 5-min intraday data)
   - F9: `jump_variation_30d` (from 5-min intraday data)
@@ -2720,7 +2720,7 @@ print(crisis_df.to_string(index=False))
   
 - [x] **Task 1.12:** Download external data
   - VIX from CBOE or Yahoo Finance
-  - [ignored!] 3-month T-bill rates from FRED (for risk-free rate / cash return)
+  - [ignored⚠️] 3-month T-bill rates from FRED (for risk-free rate / cash return)
   
 - [x] **Task 1.13:** External features (F18)
   - F18: `vix_level`
@@ -2731,17 +2731,17 @@ print(crisis_df.to_string(index=False))
   - F20: `spx_max_drawdown_30d` (CRITICAL for constraint monitoring)
   - **Deliverable:** `calculate_market_context_features` function
   
-- [ ] **Task 1.15:** Create target variables
+- [x] **Task 1.15:** Create target variables
   - Target A: 30-day forward realized volatility
-  - Target B: Same (for quantile regression)
-  - Target C: Tail event binary label (vol > 25% OR drawdown > 7% OR 1-day < -3%)
-  - Target D: Volatility risk premium (IV - RV, forward)
+  - [ignored⚠️]Target B: Same (for quantile regression)
+  - [ignored⚠️]Target C: Tail event binary label (vol > 25% OR drawdown > 7% OR 1-day < -3%)
+  - [ignored⚠️]Target D: Volatility risk premium (IV - RV, forward)
   - **Deliverable:** `create_target_variables()` function
   
-- [ ] **Task 1.16:** Merge all features into master dataset
+- [x] **Task 1.16:** Merge all features into master dataset
   - Align dates across all data sources
   - Handle missing values (forward fill, interpolation)
-  - Save to `features_master.parquet`
+  - Save to `final_matrix.parquet`
   - **Deliverable:** Master feature matrix (N samples × 18 features + 4 targets)
 
 #### Weekend (Saturday-Sunday): Review & Catch-Up
