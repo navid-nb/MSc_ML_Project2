@@ -2763,18 +2763,18 @@ print(crisis_df.to_string(index=False))
 **⚠️ PRIORITY: Focus on Models A & C first. Only proceed to Models B & D if ahead of schedule.**
 
 #### Day 6 (Monday): Model A - Realized Vol Forecaster 🎯 **[CORE]**
-- [ ] **Task 2.1:** Train/test split setup
+- [x] **Task 2.1:** Train/test split setup
   - **Training period:** 2010-2020 (11 years) - for model development
   - **Test period:** 2021-2024 (4 years) - for evaluation only
   - Define 5-fold walk-forward CV **within training period** for hyperparameter tuning
   - **Critical:** Never use test data for model selection
   
-- [ ] **Task 2.2:** Baseline model (simple linear regression)
+- [x] **Task 2.2:** Baseline model (simple linear regression and elasticnet)
   - Train on training period (2010-2020)
   - Validate using 5-fold walk-forward CV within training period
   - Evaluate RMSE, MAE, R² on CV folds (not test data yet!)
   
-- [ ] **Task 2.3:** XGBoost regression model
+- [x] **Task 2.3:** XGBoost regression model
   - Hyperparameter tuning (grid search or Optuna)
   - Tune: max_depth, learning_rate, n_estimators, subsample
   - **Deliverable:** Trained Model A with best hyperparameters

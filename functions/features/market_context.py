@@ -8,7 +8,7 @@ def calculate_market_context_features(vix: pd.DataFrame, secprd: pd.DataFrame) -
     Features computed:
     - vix_level: Current VIX index, realigned to all calendar dates in secprd and vix.
     - spx_return_20d: 20-day rolling cumulative return on SPX, using the "return" column (not price itself).
-    - spx_max_drawdown_30d: Rolling 30-day maximum drawdown, using the largest percentage drop from any local peak in each window of closing prices.
+    - spx_max_drawdown_20d: Rolling 20-day maximum drawdown, using the largest percentage drop from any local peak in each window of closing prices.
 
     Parameters
     ----------
@@ -23,7 +23,7 @@ def calculate_market_context_features(vix: pd.DataFrame, secprd: pd.DataFrame) -
         DataFrame indexed by all dates present in either input, with the columns:
         - vix_level
         - spx_return_20d
-        - spx_max_drawdown_30d
+        - spx_max_drawdown_20d
         Each feature is NaN if insufficient data is available for its computation on a given date.
     """
 
@@ -48,14 +48,14 @@ def calculate_market_context_features(vix: pd.DataFrame, secprd: pd.DataFrame) -
         peak = np.maximum.accumulate(x)
         dd = x / peak - 1
         return dd.min()
-    max_drawdown_30d = secprd_df['close'].rolling(window=30).apply(calc_max_dd, raw=True)
-    max_drawdown_30d = max_drawdown_30d.reindex(all_dates)
+    max_drawdown_20d = secprd_df['close'].rolling(window=20).apply(calc_max_dd, raw=True)
+    max_drawdown_20d = max_drawdown_20d.reindex(all_dates)
     
     # Output result in the style you want
     result = pd.DataFrame(index=all_dates)
     result['vix_level'] = vix_level
     result['spx_return_20d'] = return_20d
-    result['spx_max_drawdown_30d'] = max_drawdown_30d
+    result['spx_max_drawdown_20d'] = max_drawdown_20d
     
     return result
 

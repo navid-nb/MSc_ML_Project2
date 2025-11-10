@@ -14,7 +14,7 @@ import numpy as np
 
 def calculate_historical_vol_features(secprd: pd.DataFrame) -> pd.DataFrame:
     """
-    Calculate 30-day Parkinson volatility from a dataframe.
+    Calculate 20-day Parkinson volatility from a dataframe.
     
     Parameters:
     -----------
@@ -24,7 +24,7 @@ def calculate_historical_vol_features(secprd: pd.DataFrame) -> pd.DataFrame:
     Returns:
     --------
     pandas.DataFrame
-        Dataframe with datetime index and 'parkinson_vol_30d' column
+        Dataframe with datetime index and 'parkinson_vol_20d' column
     """
     # Make a copy to avoid modifying original
     df = secprd.copy()
@@ -36,11 +36,11 @@ def calculate_historical_vol_features(secprd: pd.DataFrame) -> pd.DataFrame:
     df = df.sort_values('date')
 
 
-    # Calculate 30-day Parkinson volatility
-    df['parkinson_vol_30d'] = np.sqrt((np.log(df['high'] / df['low']) ** 2).rolling(window=30).mean() / (4 * np.log(2))) * np.sqrt(252/30)
+    # Calculate 20-day Parkinson volatility
+    df['parkinson_vol_20d'] = np.sqrt((np.log(df['high'] / df['low']) ** 2).rolling(window=20).mean() / (4 * np.log(2))) * np.sqrt(252/20)
     
 
     # Create result dataframe
-    result = df[['date','parkinson_vol_30d']].set_index('date')
+    result = df[['date','parkinson_vol_20d']].set_index('date')
     
     return result
