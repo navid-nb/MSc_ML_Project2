@@ -161,6 +161,7 @@ def create_final_matrix(df_list: List[pd.DataFrame], dir_path: str = None) -> pd
 
     # Save final dataframe if dir_path provided
     if dir_path is not None:
+        os.makedirs(dir_path, exist_ok=True)  # Creates directory if it doesn't exist
         final_file_path = os.path.join(dir_path, "final_matrix.parquet")
         final_matrix.to_parquet(final_file_path)
 
