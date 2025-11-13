@@ -556,6 +556,101 @@ SELECT * FROM (
             print(f"   Error: {type(e).__name__}: {e}")
             raise
 
+    def load_taq_1min(
+        self,
+        ticker: str,
+        start_date: str,
+        end_date: str
+    ) -> pd.DataFrame:
+        """
+        Load 1-minute candles from TAQ millisecond data.
+        
+        Parameters:
+        -----------
+        ticker : str
+            ETF ticker (e.g., 'SPY' for S&P 500)
+        start_date : str
+            Start date in YYYY-MM-DD format
+        end_date : str
+            End date in YYYY-MM-DD format
+        
+        Returns:
+        --------
+        DataFrame : 1-minute OHLCV candles with columns:
+            - datetime, open, high, low, close, volume, num_trades
+        
+        Note:
+        -----
+        TAQ tables are daily (ctm_YYYYMMDD). This method uses UNION ALL
+        to query multiple days in a single query for performance.
+        Only trading days have tables (no weekends/holidays).
+        """
+        import pandas_market_calendars as mcal
+        
+        print(f"\n🔄 Loading TAQ 1-min candles for {ticker} ({start_date} to {end_date})...")
+        
+        # Get NYSE trading calendar (excludes holidays)
+        nyse = mcal.get_calendar('NYSE')
+        trading_days = nyse.valid_days(start_date=start_date, end_date=end_date)
+        
+        print(f"📅 Querying {len(trading_days)} trading days from TAQ...")
+        
+        # Load SQL template
+        sql_template = self._load_sql_template('taq_1min_spy.sql')
+        
+        # Build individual SELECT statements for each day
+        select_queries = []
+        
+        for date in trading_days:
+            table_date = date.strftime('%Y%m%d')
+            table_name = f"taqmsec.ctm_{table_date}"
+            
+            # Format query for this day
+            day_query = sql_template.format(
+                table_name=table_name,
+                date=date.strftime('%Y-%m-%d'),
+                ticker=ticker
+            )
+            
+            select_queries.append(day_query)
+        
+        # Combine all queries with UNION ALL
+        union_query = "\nUNION ALL\n".join(select_queries)
+        
+        # Wrap in aggregation query
+        final_query = f"""
+        WITH all_trades AS (
+            {union_query}
+        )
+        SELECT 
+            date,
+            minute_of_day,
+            MIN(time_m) as first_time,
+            (ARRAY_AGG(price ORDER BY time_m))[1] AS open,
+            MAX(price) AS high,
+            MIN(price) AS low,
+            (ARRAY_AGG(price ORDER BY time_m DESC))[1] AS close,
+            SUM(size) AS volume,
+            COUNT(*) AS num_trades
+        FROM all_trades
+        GROUP BY date, minute_of_day
+        ORDER BY date, minute_of_day
+        """
+        
+        # Execute query
+        df = self._execute_query(final_query, date_cols=['date'])
+        
+        # Create datetime column
+        df['datetime'] = pd.to_datetime(df['date']) + pd.to_timedelta(df['minute_of_day'], unit='m')
+        
+        # Select final columns
+        df = df[['datetime', 'open', 'high', 'low', 'close', 'volume', 'num_trades']]
+        
+        print(f"✓ Loaded {len(df):,} 1-minute candles from TAQ")
+        print(f"  Date range: {df['datetime'].min()} to {df['datetime'].max()}")
+        print(f"  Avg candles/day: {len(df) / len(trading_days):.1f}")
+        
+        return df
 
 # ========================================
 # Convenience Functions
@@ -646,6 +741,16 @@ def load_vix(start_date: str, end_date: str) -> pd.DataFrame:
     with OptionMetricsLoader() as loader:
         return loader.load_vix(start_date, end_date)
 
+def load_taq_1min(ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """
+    Load TAQ 1-minute candles (convenience function).
+    
+    Example:
+    --------
+    >>> taq = load_taq_1min('SPY', '2024-01-01', '2024-12-31')
+    """
+    with OptionMetricsLoader() as loader:
+        return loader.load_taq_1min(ticker, start_date, end_date)
 
 # ========================================
 # Batch Loader for All Essential Data
@@ -908,7 +1013,8 @@ def load_and_save_project_data(
         print(f"📁 Found latest run: {latest_run.name}")
         
         # Load all datasets
-        dataset_names = ['vix', 'volsurf', 'opprcd', 'secprd', 'opvold', 'zerocd', 'fwdprd']
+        dataset_names = ['vix', 'volsurf', 'opprcd', 'secprd', 'opvold', 'zerocd', 'fwdprd', 'taq_1min']
+
         data = {}
         
         for name in dataset_names:
@@ -954,6 +1060,7 @@ def load_and_save_project_data(
                 ('opvold', lambda: loader.load_opvold(ticker, start_date, end_date)),
                 ('zerocd', lambda: loader.load_zerocd(start_date, end_date)),
                 ('fwdprd', lambda: loader.load_forward_price(ticker, start_date, end_date)),
+                ('taq_1min', lambda: loader.load_taq_1min('SPY', start_date, end_date)), 
                 ('opprcd', lambda: loader.load_opprcd(ticker, start_date, end_date)),  # Load last (slowest)
             ]
             
