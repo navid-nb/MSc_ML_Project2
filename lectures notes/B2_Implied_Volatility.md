@@ -972,4 +972,3 @@ the distribution always has a **mean = 0** and
 a **variance = 1**. This makes the shocks
 comparable to a standard N(0,1) shock, but
 with user-defined skew and fat-tails.
-

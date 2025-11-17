@@ -1,10 +1,5 @@
 # Neural Networks - Lecture Notes
 
-**Author:** Frédéric Godin
-**Date:** February 24, 2025
-
----
-
 ## 1. Chapter Objectives
 
 This lecture introduces the foundational concepts of neural
@@ -15,13 +10,11 @@ networks. We will cover two main topics:
 2. **Estimation procedures:** The algorithms we use to
    *train* these networks to make accurate predictions.
 
-This chapter is based on parts of Chapter 5 of Bishop (2006).
-
 ---
 
 ## 2. Overview of Neural Networks
 
-### 2.1 What are Neural Networks? 🧠
+### 2.1 What are Neural Networks?
 
 Neural networks are a class of highly flexible models used for
 prediction. They work by stacking multiple, simple, non-linear
@@ -284,7 +277,7 @@ power comes from stacking many layers.
 
 ---
 
-## 9. Universal Approximator Property 💡
+## 9. Universal Approximator Property
 
 This is the "magic" property that explains *why*
 neural networks are so powerful.
@@ -361,7 +354,7 @@ where $y_i$ is the *true* class for observation $i$.
 
 ---
 
-## 12. Gradient Descent (GD) 📉
+## 12. Gradient Descent (GD)
 
 This is the workhorse algorithm for finding the
 parameters $\beta$ (a single giant vector of all
@@ -549,7 +542,3 @@ Repeat for many "epochs" (passes over the data).
 - **Gradients:** The **Backpropagation** algorithm
   is the efficient engine that uses the chain
   rule to calculate the gradients needed for SGD.
-
----
-
-**End of Lecture Notes**

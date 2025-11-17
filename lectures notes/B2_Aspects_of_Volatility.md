@@ -638,4 +638,3 @@ $$RV_{t,t+\tau}^{(n)} \xrightarrow{p} QV_{t,t+\tau} \quad \text{as } n \to \inft
 $$BV_{t,t+\tau}^{(n)} \xrightarrow{p} \int_t^{t+\tau} V_s \, ds \quad \text{as } n \to \infty$$
 
 where $\xrightarrow{p}$ denotes convergence in probability.
-
