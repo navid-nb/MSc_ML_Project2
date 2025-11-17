@@ -1,818 +1,554 @@
 # Neural Networks - Lecture Notes
 
-**Author:** Frédéric Godin  
+**Author:** Frédéric Godin
 **Date:** February 24, 2025
 
 ---
 
 ## 1. Chapter Objectives
 
-The purpose of this lecture is to introduce:
+This lecture introduces the foundational concepts of neural
+networks. We will cover two main topics:
 
-1. **Feed-forward neural networks**
-2. **Estimation procedures** for neural network parameters
+1. **Feed-forward neural networks:** What they are,
+   how they are structured, and why they are so powerful.
+2. **Estimation procedures:** The algorithms we use to
+   *train* these networks to make accurate predictions.
 
-This chapter presents parts of Chapter 5 of Bishop (2006).
+This chapter is based on parts of Chapter 5 of Bishop (2006).
 
 ---
 
 ## 2. Overview of Neural Networks
 
-### 2.1 What are Neural Networks?
+### 2.1 What are Neural Networks? 🧠
 
-Neural networks are very flexible prediction models which rely on combining non-linear transformations of predictors to make predictions.
+Neural networks are a class of highly flexible models used for
+prediction. They work by stacking multiple, simple, non-linear
+transformations of the input data to learn complex patterns.
 
-We will study a specific class of neural networks called **feed-forward neural networks** or **multilayer perceptrons**.
+Think of them as a system that learns in stages. Each stage (or
+"layer") takes the output of the previous one and learns an
+increasingly abstract feature.
+
+We will focus on a specific, common class called
+**feed-forward neural networks**, also known as
+**multilayer perceptrons (MLPs)**.
 
 ---
 
 ### 2.2 Applications and Success Stories
 
-Neural network models have been successfully implemented for pattern recognition in many domains:
+Neural networks have become state-of-the-art in pattern
+recognition across many domains:
 
-- Digit recognition
-- Playing chess/go
-- Vocal recognition
-- Image recognition
-- Natural language processing
+- Digit recognition (e.g., reading zip codes)
+- Playing complex games (e.g., Chess, Go)
+- Vocal recognition (e.g., smart assistants)
+- Image recognition (e.g., tagging photos)
+- Natural language processing (e.g., translation, chatbots)
 
 ---
 
 ### 2.3 Deep Learning
 
-**Deep learning** involves training a neural network with a large number of layers to sequentially learn several features of a given object.
+You will often hear the term **"deep learning"**. This simply
+refers to training a neural network with a *large* number
+of layers (hence, "deep").
 
-**Key characteristics:**
-
-- Multiple layers (hence "deep")
-- Sequential feature learning
-- Each layer learns increasingly abstract representations
-
----
-
-## 3. Feed-Forward Neural Network Structure
-
-### 3.1 Notation for Predictors
-
-Predictors are denoted as a column vector:
-
-$$X = \begin{bmatrix} X^{(0)} \\ X^{(1)} \\ \vdots \\ X^{(p)} \end{bmatrix}$$
-
-where $X^{(0)} = 1$ for all observations $i = 1, \ldots, n$ (intercept/bias term).
+- **Multiple layers:** Each layer learns a different
+  representation of the data.
+- **Sequential feature learning:** The first layer might learn
+  simple edges, the next layer shapes, the next layer objects,
+  and so on.
 
 ---
 
-### 3.2 Notation for Responses
+## 3. Notation (Model Setup)
 
-We consider $K$-dimensional responses:
+Before we build a network, we need to define our notation for
+the data.
 
-$$Y = \begin{bmatrix} Y^{(1)} \\ \vdots \\ Y^{(K)} \end{bmatrix}$$
+- **Predictors (Inputs):** We denote predictors as a column
+  vector $X$. We *always* add a constant $X^{(0)} = 1$ to
+  act as the **bias** (or intercept term), just like in
+  linear regression.
+  $$X = \begin{bmatrix} X^{(0)} \\ X^{(1)} \\ \vdots \\ X^{(p)} \end{bmatrix} = \begin{bmatrix} 1 \\ X^{(1)} \\ \vdots \\ X^{(p)} \end{bmatrix}$$
 
----
+- **Responses (Outputs):** We consider $K$-dimensional
+  responses, $Y$.
+  $$Y = \begin{bmatrix} Y^{(1)} \\ \vdots \\ Y^{(K)} \end{bmatrix}$$
 
-### 3.3 Classification Response Notation
-
-For classification, the response $Y$ of an observation in class $k$ is denoted by:
-
-$$Y = [0, \ldots, 0, 1, 0, \ldots, 0]^T$$
-
-where the $1$ appears in the $k$-th element.
-
-This means:
-- $Y^{(k)} = 1$
-- $Y^{(j)} = 0$ for $j \neq k$
-
-$K$ is the number of possible classes.
+- **Classification Responses:** For classification, we use
+  **one-hot encoding**. If an observation belongs to class $k$
+  (out of $K$ total classes), its response vector $Y$ is
+  all zeros, except for a $1$ in the $k$-th position.
+  $$Y = [0, \ldots, 0, 1, 0, \ldots, 0]^T$$
 
 ---
 
 ## 4. Two-Layer Feed-Forward Neural Network
 
+Let's build the simplest useful network: a two-layer network.
+It has an **input layer**, one **hidden layer**, and an
+**output layer**.
+
+We choose $M$ as the number of "neurons" (or units) in our
+hidden layer.
+
 ### 4.1 Parameter Matrices
 
-We introduce two parameter matrices ($M$ is a given integer):
+The network is defined by two matrices of parameters (weights)
+that we need to learn.
 
-**First layer parameters** - An $M$ by $(p+1)$ matrix:
-
+**First layer (Input $\to$ Hidden):** An $M \times (p+1)$ matrix.
 $$w^{(1)} = \begin{bmatrix} w^{(1)}_{1,0} & \cdots & w^{(1)}_{1,p} \\ \vdots & \ddots & \vdots \\ w^{(1)}_{M,0} & \cdots & w^{(1)}_{M,p} \end{bmatrix}$$
 
-**Second layer parameters** - A $K$ by $(M+1)$ matrix:
-
+**Second layer (Hidden $\to$ Output):** A $K \times (M+1)$ matrix.
 $$w^{(2)} = \begin{bmatrix} w^{(2)}_{1,0} & \cdots & w^{(2)}_{1,M} \\ \vdots & \ddots & \vdots \\ w^{(2)}_{K,0} & \cdots & w^{(2)}_{K,M} \end{bmatrix}$$
 
 ---
 
-### 4.2 Network Forward Pass
+### 4.2 The Network "Forward Pass" (Making a Prediction)
 
-#### 4.2.1 Step 1: First Linear Transformation
+A "forward pass" is the process of taking an input $X$ and
+following the steps through the network to get a final prediction
+$\hat{f}(X)$.
 
-The first layer parameters perform a linear transformation:
+#### Step 1: Input to Hidden Layer (Linear + Non-linear)
 
-$$a^{(1)} := w^{(1)}X$$
+First, we do a linear transformation (a matrix multiplication)
+of the inputs $X$ using the first-layer weights $w^{(1)}$.
+This gives a vector of "activations" $a^{(1)}$.
 
-Which gives:
+$$a^{(1)} := w^{(1)}X = \begin{bmatrix} \sum_{j=0}^p w^{(1)}_{1,j} X^{(j)} \\ \vdots \\ \sum_{j=0}^p w^{(1)}_{M,j} X^{(j)} \end{bmatrix}$$
 
-$$a^{(1)} = \begin{bmatrix} a^{(1)}_1 \\ \vdots \\ a^{(1)}_M \end{bmatrix} = \begin{bmatrix} \sum_{j=0}^p w^{(1)}_{1,j} X^{(j)} \\ \vdots \\ \sum_{j=0}^p w^{(1)}_{M,j} X^{(j)} \end{bmatrix}$$
-
-Elements of vector $a^{(1)}$ are known as **activations**.
-
----
-
-#### 4.2.2 Step 2: Apply Non-linear Activation Function
-
-A suitable non-linear transform $h : \mathbb{R} \to \mathbb{R}$ is applied to all transformed predictors:
+Second, we apply a **non-linear activation function** $h$
+to *each element* of $a^{(1)}$. This "squashes" the
+activations and introduces non-linearity. The result is
+the vector $Z^*$, representing the hidden layer's output.
 
 $$Z^*_m = h(a^{(1)}_m), \quad m = 1, \ldots, M$$
 
-This defines the vector:
+#### Step 2: Augment Hidden Layer with Bias
 
-$$Z^* = \begin{bmatrix} Z^*_1 \\ \vdots \\ Z^*_M \end{bmatrix}$$
+Just as we did for the input layer, we add a constant bias
+term ($Z_0 = 1$) to the hidden layer's output. This will
+act as the intercept for the *next* layer.
 
-$h$ is known as an **activation function** or **transfer function**.
+$$Z := \begin{bmatrix} Z_0 \\ Z^*_1 \\ \vdots \\ Z^*_M \end{bmatrix} = \begin{bmatrix} 1 \\ h(a^{(1)}_1) \\ \vdots \\ h(a^{(1)}_M) \end{bmatrix}$$
 
----
+These elements $Z$ are called the **hidden units**.
 
-#### 4.2.3 Step 3: Augment with Bias
+#### Step 3: Hidden Layer to Output Layer (Linear)
 
-The $Z^*$ vector is augmented to include a constant predictor $Z_0 := 1$:
+We repeat the linear transformation, this time multiplying
+the hidden units $Z$ by the second-layer weights $w^{(2)}$.
+This gives the final "output activations" $a^{(2)}$.
 
-$$Z := \begin{bmatrix} Z_0 \\ Z_1 \\ \vdots \\ Z_M \end{bmatrix} = \begin{bmatrix} 1 \\ Z^*_1 \\ \vdots \\ Z^*_M \end{bmatrix} = \begin{bmatrix} 1 \\ h(a^{(1)}_1) \\ \vdots \\ h(a^{(1)}_M) \end{bmatrix}$$
+$$a^{(2)} := w^{(2)}Z = \begin{bmatrix} \sum_{m=0}^M w^{(2)}_{1,m} Z_m \\ \vdots \\ \sum_{m=0}^M w^{(2)}_{K,m} Z_m \end{bmatrix}$$
 
-Elements of vector $Z$ are referred to as **hidden units** of the neural network.
+#### Step 4: Final Prediction (Non-linear)
 
----
-
-#### 4.2.4 Step 4: Second Linear Transformation
-
-A second linear transform is applied to the hidden units:
-
-$$a^{(2)} := w^{(2)}Z$$
-
-Which gives:
-
-$$a^{(2)} = \begin{bmatrix} a^{(2)}_1 \\ \vdots \\ a^{(2)}_K \end{bmatrix} = \begin{bmatrix} \sum_{m=0}^M w^{(2)}_{1,m} Z_m \\ \vdots \\ \sum_{m=0}^M w^{(2)}_{K,m} Z_m \end{bmatrix}$$
-
-Elements of vector $a^{(2)}$ are known as **output unit activations**.
-
----
-
-#### 4.2.5 Step 5: Final Prediction
-
-The prediction vector for the $K$-dimensional response is:
+Finally, we apply a second (and often different)
+**output activation function** $g$ to the output
+activations $a^{(2)}$ to get our final prediction $\hat{f}(X)$.
 
 $$\hat{f}(X) := [\hat{f}^{(1)}(X) \cdots \hat{f}^{(K)}(X)]^T = g(a^{(2)})$$
-
-where $g$ is another activation function (the **output activation function**).
 
 ---
 
 ### 4.3 Compact Network Representation
 
-The neural network prediction can be written more compactly as:
+The entire process can be summarized in one (nested) formula:
 
-$$g(a^{(2)}_1, \ldots, a^{(2)}_K)$$
+$$\hat{f}(X) = g\left( w^{(2)} \cdot \begin{bmatrix} 1 \\ h(w^{(1)}X) \end{bmatrix} \right)$$
 
-where:
+Or, written out for a single output $k$:
 
 $$a^{(2)}_k = w^{(2)}_{k,0} + \sum_{m=1}^M w^{(2)}_{k,m} \underbrace{h\left(w^{(1)}_{m,0} + \sum_{j=1}^p w^{(1)}_{m,j} X^{(j)}\right)}_{\text{hidden unit } Z_m}$$
 
+The final prediction is $\hat{f}(X) = g(a^{(2)})$.
+
 ---
 
-## 5. Activation Functions
+## 5. Activation Functions (The $h$ function)
+
+The choice of the non-linear function $h$ is critical. Its
+job is to "bend" the data, allowing the network to
+learn complex patterns that a simple linear model cannot.
 
 ### 5.1 Historical Activation Functions
 
-Typical functions $h$ that were used historically:
+- **Logistic Sigmoid:** $h(u) = \frac{1}{1 + e^{-u}}$
+    - Squashes values to be between $(0, 1)$.
+    - Suffers from the **vanishing gradient problem**
+      (gradients go to zero for large inputs),
+      which makes training slow or impossible.
 
-**Logistic sigmoid:**
-
-$$h(u) = \frac{1}{1 + e^{-u}}$$
-
-- **Range:** $(0, 1)$
-- Smooth, differentiable
-- Suffers from vanishing gradient problem
-
-**Hyperbolic tangent:**
-
-$$h(u) = \frac{e^{u} - e^{-u}}{e^{u} + e^{-u}}$$
-
-- **Range:** $(-1, 1)$
-- Zero-centered
-- Also suffers from vanishing gradient
+- **Hyperbolic Tangent (tanh):** $h(u) = \frac{e^{u} - e^{-u}}{e^{u} + e^{-u}}$
+    - Squashes values to be between $(-1, 1)$.
+    - Is zero-centered, which is often better than sigmoid.
+    - Also suffers from the vanishing gradient problem.
 
 ---
 
-### 5.2 Modern Activation Functions
+### 5.2 Modern Activation Function: ReLU
 
-**Rectified Linear Unit (ReLU):**
+Today, the default choice is almost always the
+**Rectified Linear Unit (ReLU)**.
 
 $$h(u) = \max(0, u)$$
 
-Recent deep learning references (Goodfellow et al., 2016, p.168) suggest using ReLU because:
+**Why ReLU is the standard:**
 
-- Computationally efficient
-- Reduces vanishing gradient problem
-- Sparse activation (many zeros)
-- Better gradient flow in deep networks
+- **Computationally efficient:** It's just a $\max$ operation.
+- **No vanishing gradient (for u > 0):** The gradient
+  is a constant 1, which allows gradients to flow
+  deep into the network.
+- **Sparsity:** It outputs 0 for all negative inputs,
+  which can make the network more efficient.
 
 ---
 
-## 6. Output Activation Functions
+## 6. Output Activation Functions (The $g$ function)
+
+The choice of the *final* activation function $g$ is
+determined by the type of problem you are solving.
 
 ### 6.1 Regression Problems
 
-For regression problems, $g$ is the **identity function**:
+For regression (where $Y$ is a continuous value), we
+simply use the **identity function**. The output is
+the activation itself.
 
-$$g(x) = x$$
-
-$$\hat{f}(X) = a^{(2)}$$
+$$g(x) = x \implies \hat{f}(X) = a^{(2)}$$
 
 ---
 
 ### 6.2 Classification Problems
 
-For classification problems, the response for a class-$k$ observation is:
+For classification, we want our outputs to be
+probabilities (i.e., be between 0 and 1, and
+sum to 1).
 
-$$Y = [0 \cdots 0 \quad 1 \quad 0 \cdots 0]^T$$
-
-where the $1$ appears in the $k$-th element.
-
-Then $g$ is typically the **softmax function**:
+We use the **softmax function** for this:
 
 $$\hat{f}^{(k)}(X) = \frac{\exp(a^{(2)}_k)}{\sum_{\ell=1}^K \exp(a^{(2)}_\ell)}$$
 
-**Properties:**
-
-- $\hat{f}^{(k)}(X) \in (0, 1)$ for all $k$
-- $\sum_k \hat{f}^{(k)}(X) = 1$
-- Gives a "probability" that the response is from class $k$
-
-**Log-softmax (useful for computation):**
-
-$$\log \hat{f}^{(k)}(X) = a^{(2)}_k - \log\left(\sum_{j=1}^K \exp(a^{(2)}_j)\right)$$
+This function takes the vector of output activations
+$a^{(2)}$ and converts it into a valid probability
+distribution across the $K$ classes.
 
 ---
 
-## 7. Graphical Representation
+## 7. Biases versus Weights
 
-The neural network can be represented as a directed graph:
+You will often hear these two terms:
 
-- **Input layer:** Original features $X^{(0)}, X^{(1)}, \ldots, X^{(p)}$
-- **Hidden layer:** Hidden units $Z_1, \ldots, Z_M$
-- **Output layer:** Outputs $y_1, \ldots, y_K$
-- **Connections:** Represented by weights $w^{(1)}$ and $w^{(2)}$
+- **Biases:** The parameters associated with the constant
+  $1$ we added to each layer. These are the intercept terms.
+    - $w^{(1)}_{m,0}$ (first layer biases)
+    - $w^{(2)}_{k,0}$ (second layer biases)
 
-**Key feature:** Information flows in one direction (feed-forward) from input → hidden → output.
-
----
-
-## 8. Biases versus Weights
-
-### 8.1 Biases
-
-Parameters associated with the constant predictor $1$:
-
-- $w^{(1)}_{m,0}$ (first layer biases)
-- $w^{(2)}_{k,0}$ (second layer biases)
-
-### 8.2 Weights
-
-Other parameters:
-
-- $w^{(1)}_{m,j}$ for $j \neq 0$ (first layer weights)
-- $w^{(2)}_{k,m}$ for $m \neq 0$ (second layer weights)
+- **Weights:** All other parameters, which multiply the
+  actual data or hidden units.
+    - $w^{(1)}_{m,j}$ for $j > 0$
+    - $w^{(2)}_{k,m}$ for $m > 0$
 
 ---
 
-## 9. Multi-Layer Neural Networks
+## 8. Multi-Layer Neural Networks (Deep Learning)
 
-### 9.1 Why Feed-Forward?
+We've only built a two-layer network, but the true
+power comes from stacking many layers.
 
-The neural network model is called **feed-forward** because:
+- **Why "Feed-Forward"?** The model is called
+  feed-forward because information flows in
+  only one direction: from input $\to$ hidden $\to$ output.
+  There are no loops or backward connections.
 
-1. To perform a prediction, one starts with inputs $X$
-2. Then "goes forward" through the network
-3. By sequentially applying transformations: $w^{(1)}$, $h$, $w^{(2)}$, $g$
+- **Adding More Layers:** We can easily generalize
+  this structure. Instead of sending the second
+  layer's output $a^{(2)}$ to the $g$ function,
+  we can treat it as *input* for a *third* layer:
+    1. Apply $h$ to $a^{(2)}$ to get $z^{(2)}$.
+    2. Add a bias $Z_0 = 1$.
+    3. Define a new weight matrix $w^{(3)}$.
+    4. Calculate $a^{(3)} = w^{(3)}z^{(2)}$.
+    5. The final prediction is $\hat{f}(X) = g(a^{(3)})$.
 
----
-
-### 9.2 Two-Layer Structure
-
-The presented network is a **two-layer network**:
-
-- **First layer:** Transform $w^{(1)}$ coupled with activation function $h$
-- **Second layer:** Transform $w^{(2)}$ coupled with activation function $g$
-
----
-
-### 9.3 Adding Additional Layers
-
-The two-layer structure can be generalized to incorporate additional layers.
-
-**Example - Three-layer network:**
-
-Instead of $g(a^{(2)})$ as predictions, create a second hidden layer:
-
-$$z^{(2)} = [1, h(a^{(2)})]^T$$
-
-$$a^{(3)} = w^{(3)}z^{(2)}$$
-
-$$\hat{f}(X) = g(a^{(3)})$$
+- **General $L$-Layer Network:** We can repeat this
+  process $L$ times.
+  $$X \xrightarrow{w^{(1)}} a^{(1)} \xrightarrow{h} z^{(1)} \xrightarrow{w^{(2)}} a^{(2)} \cdots \xrightarrow{w^{(L)}} a^{(L)} \xrightarrow{g} \hat{f}(X)$$
 
 ---
 
-### 9.4 General $L$-Layer Network
+## 9. Universal Approximator Property 💡
 
-A feed-forward neural network with $L$ layers involves:
+This is the "magic" property that explains *why*
+neural networks are so powerful.
 
-$$X \xrightarrow{w^{(1)}} a^{(1)} \xrightarrow{h} z^{(1)} \xrightarrow{w^{(2)}} a^{(2)} \xrightarrow{h} z^{(2)} \cdots \xrightarrow{w^{(L)}} a^{(L)} \xrightarrow{g} \hat{f}(X)$$
+**Theorem:** A two-layer network with a linear
+output ($g=$ identity) and a non-linear $h$ can
+uniformly approximate *any* continuous function on
+a compact input domain to *any* arbitrary accuracy,
+**provided the network has a sufficiently large
+number of hidden units ($M$)**.
 
-An arbitrary number of additional layers can be included.
+**Implications:**
 
----
-
-### 9.5 Sparse Networks
-
-**Modifications for improved performance:**
-
-In some instances, some weights $w^\ell_{i,j}$ are constrained to be zero to obtain a **sparse network**.
-
-- Not all units are connected to each other
-- Reduces number of parameters
-- Can improve generalization
-
----
-
-## 10. Universal Approximator Property
-
-### 10.1 Main Result
-
-Feed-forward neural networks are said to be **universal approximators**.
-
-**Theorem:** A two-layer network with linear outputs ($g =$ identity) can uniformly approximate any continuous function on a compact input domain to arbitrary accuracy, provided the network has a sufficiently large number of hidden units.
+- This means a neural network, if wide enough, can
+  learn *any* function.
+- This explains the flexibility and power of
+  these models.
 
 ---
 
-### 10.2 Implications
+## 10. Parameter Estimation (Training)
 
-- Neural networks can approximate any function from a very large class of functions
-- This result holds for a wide range of hidden unit activation functions
-- The key is having enough hidden units ($M$ sufficiently large)
-- Explains the flexibility and power of neural networks
+We have the architecture. Now, how do we find the
+best values for the millions of parameters in
+$w^{(1)}, \ldots, w^{(L)}$? This process is
+called **training**.
 
----
-
-## 11. Parameter Estimation Overview
-
-### 11.1 The Problem
-
-Now that the neural network model structure is defined, the remaining task is to obtain suitable parameter estimates:
-
-- Estimates for $w^{(1)}, \ldots, w^{(L)}$
-
-### 11.2 Methods
-
-We will discuss:
-
-1. Gradient descent methods
-2. Stochastic gradient descent
-3. Backpropagation algorithm
+We will use an optimization algorithm called
+**gradient descent**. This requires an
+**objective function** (or "loss function") to
+minimize, and an efficient way to compute
+gradients, called **backpropagation**.
 
 ---
 
-## 12. Objective Functions
+## 11. Objective Functions
 
-### 12.1 Regression Setting: Least Squares
+To "train" the network, we must first define what
+"good" and "bad" predictions are. We do this with an
+objective function $O$ (or "loss function")
+that we will try to minimize.
 
-In a regression setting, the usual objective function is the **sum of squared prediction errors**:
+### 11.1 Regression Setting: Least Squares
 
-$$\min_{w^{(1)}, \ldots, w^{(L)}} O(w^{(1)}, \ldots, w^{(L)})$$
+For regression, we use the **sum of squared errors (SSE)**.
+We want to find the weights $w$ that minimize the
+squared difference between our prediction $\hat{f}(x_i)$
+and the true value $y_i$.
 
-where:
+$$\min_{w} O(w) \quad \text{where} \quad O(w) := \sum_{i=1}^n ||y_i - \hat{f}(x_i, w)||^2$$
 
-$$O(w^{(1)}, \ldots, w^{(L)}) := \sum_{i=1}^n ||y_i - \hat{f}(x_i, w^{(1)}, \ldots, w^{(L)})||^2$$
-
-**Note:** Least squares estimates are equivalent to maximum likelihood estimates if responses are Gaussian centered on $f(x_i)$ with constant variance.
-
----
-
-### 12.2 Classification Setting: Maximum Likelihood
-
-In a classification setting, the objective function is typically the **negative log-likelihood**:
-
-$$O(w^{(1)}, \ldots, w^{(L)}) := \sum_{i=1}^n -\log \hat{f}^{(y_i)}(x_i; w^{(1)}, \ldots, w^{(L)})$$
-
-where:
-
-- $y_i$ is the class of observation $i$
-- $\hat{f}^{(y_i)}$ is the probability assigned to class $y_i$ (the $y_i$-th element of vector $\hat{f}(x_i)$)
-
-**Note:** Recall that the vector $\hat{f}(X)$ contains estimated probabilities of being in each respective class.
+This is a **Maximum Likelihood Estimate (MLE)** if we
+assume the errors are Gaussian.
 
 ---
 
-### 12.3 Vectorial Notation for Classification
+### 11.2 Classification Setting: Cross-Entropy
 
-One can write:
+For classification, we use the **negative
+log-likelihood** (also called **cross-entropy**).
 
-$$\log \hat{f}^{(y_i)}(x_i; w^{(1)}, \ldots, w^{(L)}) = y_i \bullet \log \hat{f}(x_i; w^{(1)}, \ldots, w^{(L)})$$
+Recall that our softmax output $\hat{f}^{(k)}(x_i)$ is
+the network's predicted *probability* of being in
+class $k$. We want to find the weights $w$ that
+**maximize the probability (likelihood) of the
+correct class** for all observations.
 
-where $\bullet$ denotes the scalar product.
+Maximizing likelihood is the same as
+*minimizing the negative log-likelihood*:
 
-This is consistent with the vectorial notation of $y_i$ (a vector of zeros except for element $k$ which is one when the observation is from class $k$).
+$$\min_{w} O(w) \quad \text{where} \quad O(w) := \sum_{i=1}^n -\log \hat{f}^{(y_i)}(x_i; w)$$
 
----
-
-### 12.4 Softmax in Classification
-
-The softmax function is used to assign probabilities:
-
-$$\hat{f}^{(k)}(X; w^{(1)}, \ldots, w^{(L)}) = \frac{\exp(a^{(L)}_k)}{\sum_{j=1}^K \exp(a^{(L)}_j)}$$
-
-The log-softmax can be used to express log-probabilities:
-
-$$\log \hat{f}^{(k)}(X; w^{(1)}, \ldots, w^{(L)}) = a^{(L)}_k - \log\left(\sum_{j=1}^K \exp(a^{(L)}_j)\right)$$
+where $y_i$ is the *true* class for observation $i$.
 
 ---
 
-## 13. Gradient Descent
+## 12. Gradient Descent (GD) 📉
 
-### 13.1 Parameter Vector
+This is the workhorse algorithm for finding the
+parameters $\beta$ (a single giant vector of all
+weights $w$) that minimize our objective $O(\beta)$.
 
-Define the set of all network parameters stacked into a vector $\beta$:
+The idea is to start with random parameters and
+iteratively "nudge" them in the direction that
+reduces the loss the most.
 
-$$\beta := \text{vec}(w^{(1)}, \ldots, w^{(L)})$$
+### 12.1 The Update Rule
 
-This is a single vector containing all network parameters.
-
----
-
-### 13.2 Sequential Refinement
-
-The objective is to produce a sequence of parameter sets:
-
-$$\beta^{(0)}, \beta^{(1)}, \beta^{(2)}, \ldots$$
-
-for which the objective function $O$ will be decreasing.
-
----
-
-### 13.3 Gradient Descent Update Rule
-
-The sequence is determined by:
+We create a sequence of parameters $\beta^{(0)}, \beta^{(1)}, \ldots$
+where $\beta^{(0)}$ is a random starting point.
 
 $$\beta^{(t+1)} = \beta^{(t)} - \eta\nabla O(\beta^{(t)})$$
 
-where:
+- $\eta$ is the **learning rate**, a small constant
+  that controls the step size.
+- $\nabla O(\beta^{(t)})$ is the **gradient** of the
+  loss function. It's a vector that points in
+  the direction of *steepest ascent* (where the
+  loss *increases* the most).
+- By *subtracting* the gradient, we move in the
+  direction of **steepest descent**.
 
-- $\eta$ is the **learning rate** (constant that characterizes the speed at which parameters move to reach the optimum)
-  - The value of $\eta$ is decided before running the algorithm
-  - Sometimes $\eta$ can vary at each iteration (use $\eta^{(t)}$ at iteration $t$)
+### 12.2 The Challenge: Non-Convexity
 
-- $\nabla O(\beta^{(t)})$ is the gradient of $O$ with respect to $\beta$ evaluated at $\beta^{(t)}$
+The objective function $O$ for a neural network is
+**highly non-convex**. This means it's a very
+bumpy landscape with many "valleys" (local minima).
 
----
-
-### 13.4 Interpretation
-
-Incrementing the current value of parameters by $-\eta\nabla O(\beta^{(t)})$ entails:
-
-- Moving the parameter values in the direction where the objective function decreases the most
-- This is the **steepest descent direction**
-
----
-
-### 13.5 Convergence Properties
-
-**Convergence:**
-
-- As the sequence $\{\beta^{(t)}\}$ approaches a critical point
-- The gradient will converge to zero
-- The sequence will converge
-
-**Important caveat:**
-
-- The sequence might not necessarily converge to a global minimum
-- A local minimum or saddle point can be reached
+- Gradient descent is guaranteed to find *a*
+  minimum, but not necessarily the *global* minimum.
+- To solve this, we run the algorithm multiple
+  times with different random starting
+  values ($\beta^{(0)}$) and pick the best result.
 
 ---
 
-### 13.6 Multiple Starting Values
+## 13. Stochastic Gradient Descent (SGD)
 
-**Strategy:**
+Gradient Descent (GD) has two major problems:
 
-- Reaching the global minimum might not be necessary (a local minimum could exhibit sufficient performance)
-- The gradient descent algorithm should be applied with different starting values $\beta^{(0)}$
-- Different starting values might lead to different terminal values (different local optima)
-- Generate many values for $\beta^{(0)}$ randomly
-- Compare quality of fit at various local optima to determine the most suitable one
+1. It gets stuck in the first local minimum it finds.
+2. It's *slow*. To calculate the full gradient
+   $\nabla O(\beta^{(t)})$, you have to sum the
+   gradients for *every single observation* ($n$)
+   in your dataset at *every single step*.
+   $$\nabla O(\beta) = \sum_{i=1}^n \nabla O^{(i)}(\beta)$$
 
----
+**Stochastic Gradient Descent (SGD)** solves both.
 
-### 13.7 Challenge: Non-Convexity
+### 13.1 The SGD Update Rule
 
-The inability of gradient descent to escape local minima can be problematic for neural networks.
-
-**Why?**
-
-- The objective function $O$ associated with a neural network is notoriously **highly non-convex**
-- Due to the non-linear transforms embedded through activation functions
-- The function $O$ therefore typically possesses a large amount of local optima that are not global optima
-
----
-
-## 14. Stochastic Gradient Descent (SGD)
-
-### 14.1 Motivation
-
-An approach called **stochastic gradient descent** was developed to:
-
-1. Allow the parameter optimization to escape local minima
-2. Handle very large datasets
-
----
-
-### 14.2 Decomposition of Objective Function
-
-Often, the objective function can be decomposed as a sum over all observations:
-
-$$\nabla O(\beta^{(t)}) = \sum_{i=1}^n \nabla O^{(i)}(\beta^{(t)})$$
-
-from some $O^{(i)}(\beta^{(t)})$ which depends only on observation $i$ and parameters $\beta^{(t)}$.
-
----
-
-### 14.3 Decomposition for Different Settings
-
-**For least squares in regression:**
-
-$$O^{(i)}(\beta) = ||y_i - \hat{f}(x_i, \beta)||^2$$
-
-**For maximum likelihood in classification:**
-
-$$O^{(i)}(\beta) = -\log \hat{f}^{(y_i)}(x_i; \beta) = -y_i \bullet \log \hat{f}(x_i; \beta)$$
-
----
-
-### 14.4 Gradient Decomposition
-
-The gradient can be decomposed as:
-
-$$\nabla O(\beta^{(t)}) = \frac{\partial O}{\partial \beta}(\beta^{(t)}) = \nabla\sum_{i=1}^n O^{(i)}(\beta^{(t)}) = \sum_{i=1}^n \nabla O^{(i)}(\beta^{(t)})$$
-
----
-
-### 14.5 Gradient for Least Squares
-
-For the least squares regression setting:
-
-$$\begin{align}
-\nabla O^{(i)}(\beta^{(t)}) &= \frac{\partial}{\partial \beta} ||y_i - \hat{f}(x_i, \beta)||^2\Big|_{\beta=\beta^{(t)}} \\
-&= \frac{\partial}{\partial \beta} \sum_{k=1}^K (y_i^{(k)} - \hat{f}^{(k)}(x_i, \beta))^2\Big|_{\beta=\beta^{(t)}} \\
-&= -\sum_{k=1}^K 2(y_i^{(k)} - \hat{f}^{(k)}(x_i, \beta)) \frac{\partial}{\partial \beta} \hat{f}^{(k)}(x_i, \beta)\Big|_{\beta=\beta^{(t)}}
-\end{align}$$
-
----
-
-### 14.6 Gradient for Classification
-
-For the maximum likelihood classification setting:
-
-$$\nabla O^{(i)}(\beta^{(t)}) = \frac{\partial}{\partial \beta} \left(-\log \hat{f}^{(y_i)}(x_i; \beta)\right)\Big|_{\beta=\beta^{(t)}} = -\frac{1}{\hat{f}^{(y_i)}(x_i; \beta)} \times \frac{\partial}{\partial \beta} \hat{f}^{(y_i)}(x_i; \beta)\Big|_{\beta=\beta^{(t)}}$$
-
----
-
-### 14.7 SGD Update Rule
-
-The stochastic gradient approach involves using a **single observation** to update the parameters on each iteration:
+Instead of using all $n$ observations, SGD
+approximates the gradient using **only one
+observation** at a time (or a small "mini-batch").
 
 $$\beta^{(t+1)} = \beta^{(t)} - \eta\nabla O^{(k)}(\beta^{(t)})$$
 
-where:
+Here, $k$ is the index of a randomly chosen
+observation (or mini-batch) at step $t$.
 
-$$k = \begin{cases} t \bmod n & \text{if } t \bmod n < n \\ n & \text{if } t \bmod n = 0 \end{cases}$$
+### 13.2 Advantages of SGD
 
-In other words: Cycle through observations $1, 2, \ldots, n, 1, 2, \ldots$
+- **Fast:** The parameter update is $n$ times
+  faster. This is essential for "big data".
+- **Escapes Local Minima:** The gradient from a
+  single sample is "noisy." This noise helps
+  the algorithm "bounce out" of sharp local
+  minima and find better, flatter ones,
+  leading to better generalization.
 
----
+### 13.3 Mini-Batch Gradient Descent
 
-### 14.8 Advantages of SGD
+In practice, we rarely use a single observation ($k=1$)
+or the full dataset ($k=n$). We use a **mini-batch**,
+where $k$ is a small subset of observations (e.g.,
+$k=32$ or $k=64$).
 
-**Escaping local minima:**
-
-- Using one observation at a time to update parameters means we most likely have:
-  $$\nabla O^{(k)}(\beta^{(t)}) \neq 0$$
-  at critical points
-- Therefore the optimization can escape local minima
-
-**Computational efficiency:**
-
-- Another advantage: allows updating parameters without having to go through all observations
-- If $n$ is very large, passing through all observations might be time-consuming
-- This can lead to faster convergence
-
----
-
-### 14.9 Mini-Batch Gradient Descent
-
-An extension called **"batch"** gradient involves considering a subset of observations instead of a single one:
-
-$$\beta^{(t+1)} = \beta^{(t)} - \eta\nabla\sum_{k\in K^{(t)}} O^{(k)}(\beta^{(t)})$$
-
-where $K^{(t)} \subseteq \{1, \ldots, n\}$.
-
-**Benefits:**
-
-- Balance between full gradient descent and SGD
-- Can leverage vectorized computations
-- More stable gradient estimates than single-sample SGD
+This gives a good balance: a more stable gradient
+than $k=1$, but much faster than $k=n$.
 
 ---
 
-## 15. Backpropagation Algorithm
+## 14. Backpropagation Algorithm
 
-### 15.1 The Challenge
+There is one crucial missing piece. Both GD and SGD
+need the gradient $\nabla O$.
 
-The optimization of neural network parameters (through gradient descent or stochastic gradient descent) requires the computation of the gradient:
+For a network with millions of parameters,
+calculating the derivative of $O$ with respect to
+every single weight $w^{(J)}_{j,k}$ seems like an
+impossible task.
 
-$$\nabla O^{(i)}(\beta^{(t)}), \quad i = 1, \ldots, n$$
+The **backpropagation algorithm** is a clever and
+efficient algorithm that makes this possible. It
+uses the chain rule recursively to compute all
+gradients in just two passes (one forward, one backward).
 
-The **backpropagation algorithm** provides a simple approach to computing such derivatives.
+### 14.1 The Core Idea
 
----
+Backpropagation works by starting at the end of the
+network (the loss) and moving backward, layer by
+layer, propagating the error.
 
-### 15.2 Setup (Regression Case)
+We want to find $\frac{\partial O^{(i)}}{\partial w^{(J)}_{j,k}}$
+(the gradient of the loss for one sample $i$ with
+respect to one weight).
 
-Without loss of generality, we introduce the backpropagation algorithm for:
+It can be shown that this derivative is:
 
-- The regression case with least squares objective function
-- One-dimensional outputs
+$$\frac{\partial O^{(i)}}{\partial w^{(J)}_{j,k}} = (\text{Error Signal}) \times (\text{Input Signal})$$
 
-**Note:** Steps to derive the classification case with maximum likelihood, or with multi-dimensional outputs, are analogous.
+More formally, we can define a variable $U^{(s)}_k$
+as the error at layer $s$:
+$U^{(s)}_k := \frac{\partial a^{(L)}}{\partial a^{(s)}_k}$
+(how much the final activation $a^{(L)}$ changes if
+we "wiggle" the activation $a^{(s)}_k$).
 
-**Simplification:** Since the neural network output (and thus the last layer activation) is in one dimension:
+### 14.2 The Backpropagation Recursion
 
-- We can denote $a^{(L)} = a^{(L)}$ (scalar)
-- We consider identity final activation function: $g(x) = x$
+Backpropagation gives us a simple recursive formula
+to find these $U$ error terms, moving *backward*
+from the last layer ($s=L$) to the first ($s=1$).
 
----
+**1. Initialization (at the last layer, $s=L$):**
+The error is simply 1 (assuming a 1D output).
+$$U^{(L)}_\ell = 1$$
 
-### 15.3 Starting Point
+**2. Recursion (for $s = L-1, \ldots, 1$):**
+The error at a layer $s$ is the *sum* of the
+errors from the *next* layer ($s+1$), weighted
+by the connections $w^{(s+1)}$ and the local
+gradient $h'$.
 
-Let $J \in \{1, \ldots, L\}$.
+$$U^{(s)}_k = h'(a^{(s)}_k) \sum_{\ell} U^{(s+1)}_\ell w^{(s+1)}_{\ell,k}$$
 
-Then:
+### 14.3 The Full Algorithm
 
-$$\frac{\partial O^{(i)}}{\partial w^{(J)}_{j,k}} = -2(y_i - \hat{f}(x_i, w^{(1)}, \ldots, w^{(L)})) \times \underbrace{g'(a^{(L)})}_{=1} \times \frac{\partial a^{(L)}}{\partial w^{(J)}_{j,k}}$$
+To train a neural network at each step:
 
-The backpropagation offers a convenient recursive formula to compute:
+1. **Forward Pass:** Take an input $X$ (or a
+   mini-batch) and run it *forward* through
+   the network to compute all activations
+   $a^{(1)}, \ldots, a^{(L)}$ and the final
+   prediction $\hat{f}(X)$.
+2. **Backward Pass:** Use the backpropagation
+   recursion (Sec 14.2) to compute all the
+   error terms $U^{(L)}, \ldots, U^{(1)}$
+   *backward* from the output.
+3. **Gradient Calculation:** Use the $a$
+   (from forward pass) and $U$ (from
+   backward pass) terms to easily compute
+   the full gradient $\nabla O^{(i)}$ for
+   all weights.
+4. **Parameter Update:** Use the gradient
+   from step 3 in the SGD update rule
+   (Sec 13.1) to update the weights $\beta$.
 
-$$\frac{\partial a^{(L)}}{\partial w^{(J)}_{j,k}}$$
-
----
-
-### 15.4 Notation
-
-Define $Z^{(0)}_\ell = X^{(\ell)}$.
-
-Recall that:
-
-$$a^{(J)}_m = w^{(J)}_{m,0} + \sum_{\ell=1}^{\#(J-1)} w^{(J)}_{m,\ell} Z^{(J-1)}_\ell$$
-
-where $\#J$ is the number of activations in the level-$J$ layer.
-
----
-
-### 15.5 First Decomposition
-
-Thus:
-
-$$\begin{align}
-\frac{\partial a^{(L)}}{\partial w^{(J)}_{j,k}} &= \sum_{m=1}^{\#J} \left(\frac{\partial a^{(L)}}{\partial a^{(J)}_m}\right) \times \left(\frac{\partial a^{(J)}_m}{\partial w^{(J)}_{j,k}}\right) \\
-&= \sum_{m=1}^{\#J} \left(\frac{\partial a^{(L)}}{\partial a^{(J)}_m}\right) \times \mathbb{1}_{\{j=m\}} \times \left(\frac{\partial a^{(J)}_m}{\partial w^{(J)}_{j,k}}\right) \\
-&= \left(\frac{\partial a^{(L)}}{\partial a^{(J)}_j}\right) \times \left(\frac{\partial a^{(J)}_j}{\partial w^{(J)}_{j,k}}\right)
-\end{align}$$
-
----
-
-### 15.6 Computing $\frac{\partial a^{(J)}_j}{\partial w^{(J)}_{j,k}}$
-
-Again, since:
-
-$$a^{(J)}_j = w^{(J)}_{j,0} + \sum_{\ell=1}^{\#(J-1)} w^{(J)}_{j,\ell} Z^{(J-1)}_\ell$$
-
-we have:
-
-$$\frac{\partial a^{(J)}_j}{\partial w^{(J)}_{j,k}} = Z^{(J-1)}_k = \begin{cases} X^{(k)} & \text{if } J = 1 \\ 1 & \text{if } J > 1, k = 0 \\ h(a^{(J-1)}_k) & \text{if } J > 1, k > 0 \end{cases}$$
-
-where $Z^{(J-1)}_k$ is the hidden unit $k$ from the $(J-1)$-th hidden layer.
-
----
-
-### 15.7 Recursive Relationship
-
-For $t \geq 1$ and any $m, k$ (Recall $\#J$ is the number of activations in level-$t$ layer):
-
-$$a^{(t+1)}_m = w^{(t+1)}_{m,0} + \sum_{i=1}^{\#t} w^{(t+1)}_{m,i} h(a^{(t)}_i)$$
-
-Therefore:
-
-$$\frac{\partial a^{(t+1)}_m}{\partial a^{(t)}_k} = w^{(t+1)}_{m,k} h'(a^{(t)}_k)$$
+Repeat for many "epochs" (passes over the data).
 
 ---
 
-### 15.8 Defining $U$ Variables
+## 15. Key Takeaways
 
-For $s = 1, \ldots, L$, define:
-
-$$U^{(s)}_k := \frac{\partial a^{(L)}}{\partial a^{(s)}_k} = \begin{cases} \mathbb{1}_{\{k=1\}} & \text{for } s = L \\ \sum_{\ell} \left(\frac{\partial a^{(L)}}{\partial a^{(s+1)}_\ell}\right)\left(\frac{\partial a^{(s+1)}_\ell}{\partial a^{(s)}_k}\right) & \text{for } s = 1, \ldots, L-1 \end{cases}$$
-
-Thus:
-
-$$\frac{\partial a^{(L)}}{\partial a^{(J)}_j} = U^{(J)}_j$$
-
----
-
-### 15.9 Backpropagation Recursion
-
-The following recursive formula allows computing the $U$'s:
-
-$$\begin{align}
-U^{(s)}_k &= \sum_{\ell} \left(\frac{\partial a^{(L)}}{\partial a^{(s+1)}_\ell}\right)\left(\frac{\partial a^{(s+1)}_\ell}{\partial a^{(s)}_k}\right) \\
-&= \sum_{\ell} U^{(s+1)}_\ell w^{(s+1)}_{\ell,k} h'(a^{(s)}_k) \\
-&= h'(a^{(s)}_k) \sum_{\ell} U^{(s+1)}_\ell w^{(s+1)}_{\ell,k}
-\end{align}$$
-
-where the recursion is initialized with:
-
-$$U^{(L)}_\ell = \mathbb{1}_{\{\ell=1\}} = 1$$
-
----
-
-### 15.10 Why "Backpropagation"?
-
-The algorithm is called **backpropagation** because it involves:
-
-1. Sequentially computing $U^{(L)}, U^{(L-1)}, \ldots, U^{(1)}$
-2. Going backward through the network
-3. From the output layer to the input layer
-
----
-
-### 15.11 Summary
-
-Previous formulas were all we needed to compute the gradient:
-
-$$\nabla O^{(i)}(\beta^{(t)})$$
-
-**Algorithm:**
-
-1. **Forward pass:** Compute all activations $a^{(1)}, a^{(2)}, \ldots, a^{(L)}$
-2. **Backward pass:** Compute $U^{(L)}, U^{(L-1)}, \ldots, U^{(1)}$ using recursion
-3. **Gradient:** Combine results to get $\frac{\partial O^{(i)}}{\partial w^{(J)}_{j,k}}$ for all parameters
-
----
-
-## 16. Key Takeaways
-
-### 16.1 Neural Network Characteristics
-
-- **Flexibility:** Neural networks are very flexible prediction models
-- **Non-linearity:** Rely on non-linear transformations through activation functions
-- **Layered structure:** Information flows through multiple layers
-- **Universal approximation:** Can approximate any continuous function with enough hidden units
-
----
-
-### 16.2 Architecture
-
-- **Feed-forward:** Information flows in one direction (input → output)
-- **Hidden units:** Intermediate representations learned from data
-- **Activation functions:** Introduce non-linearity (ReLU is modern standard)
-- **Output layer:** Different activation functions for different tasks (identity for regression, softmax for classification)
-
----
-
-### 16.3 Training
-
-**Objective functions:**
-- **Regression:** Sum of squared errors (least squares)
-- **Classification:** Negative log-likelihood (cross-entropy)
-
-**Optimization methods:**
-- **Gradient descent:** Uses full dataset, can get stuck in local minima
-- **Stochastic gradient descent:** Uses single/batch observations, can escape local minima, faster for large datasets
-
-**Backpropagation:** Efficient algorithm to compute gradients using chain rule and dynamic programming
-
----
-
-### 16.4 Practical Considerations
-
-- **Multiple initializations:** Try different starting values due to non-convex optimization
-- **Learning rate:** Critical hyperparameter controlling convergence speed
-- **Network depth:** More layers allow more complex representations
-- **Network width:** More hidden units increase approximation capacity
+- **Flexible:** Neural networks are "universal
+  approximators" that can learn highly
+  complex, non-linear patterns.
+- **Architecture:** They are built by stacking
+  layers. A "feed-forward" network passes
+  information in one direction (input $\to$ output).
+- **Activations:** Non-linear functions like
+  **ReLU** ($h = \max(0, u)$) are the key
+  to the network's power.
+- **Output Function:** The final layer $g$
+  depends on the task: **Identity** for
+  regression, **Softmax** for classification.
+- **Training:** We minimize a **loss function**
+  (Squared Error for regression, Cross-Entropy
+  for classification).
+- **Optimization:** We use **Stochastic Gradient
+  Descent (SGD)** (with mini-batches)
+  because it's fast and helps escape local minima.
+- **Gradients:** The **Backpropagation** algorithm
+  is the efficient engine that uses the chain
+  rule to calculate the gradients needed for SGD.
 
 ---
 

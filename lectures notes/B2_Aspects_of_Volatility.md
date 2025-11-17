@@ -1,73 +1,99 @@
 # Various Aspects of Volatility - Complete Lecture Notes
 
+Before we can model volatility, we need to understand the tools used
+to model random *events*, like market jumps. This section covers the
+basic building block: the Poisson process.
+
 ## 1. Prerequisites
 
 ### 1.1 Poisson Process
 
-**Definition:** A counting process $\{N_t\}_{t\geq 0}$ is a **Poisson process** of intensity $\lambda$ if:
+**Definition:** A counting process $\{N_t\}_{t\geq 0}$ is a
+**Poisson process** of intensity $\lambda$ if:
 
-1. **Independent increments:** For $0 \leq t_1 < t_2 < \cdots < t_n$, the random variables $N_{t_2} - N_{t_1}, N_{t_3} - N_{t_2}, \ldots, N_{t_n} - N_{t_{n-1}}$ are independent.
+1. **Independent increments:** For $0 \leq t_1 < t_2 < \cdots < t_n$,
+   the number of events in non-overlapping time intervals are
+   independent.
 
-2. **Stationarity:** For all $t > 0$ and $h > 0$, the number $N_{t+h} - N_t$ of events occurring during $(t, t+h]$ doesn't depend on $t$ and only depends on the time interval length $h$.
+2. **Stationarity:** For all $t > 0$ and $h > 0$, the number of events
+   $N_{t+h} - N_t$ during $(t, t+h]$ only depends on the interval
+   length $h$, not the start time $t$.
 
-3. **Rare events:**
-   - $\mathbb{P}[N_{t+h} - N_t \geq 2] = o(h)$
-   - $\mathbb{P}[N_{t+h} - N_t \geq 1] = \lambda h + o(h)$
+3. **Rare events:** In a tiny time slice $h$:
+    - The probability of 2 or more events is essentially zero:
+      $\mathbb{P}[N_{t+h} - N_t \geq 2] = o(h)$
+    - The probability of 1 event is proportional to the time:
+      $\mathbb{P}[N_{t+h} - N_t \geq 1] = \lambda h + o(h)$
 
-   where $o(h)$ is a function that tends to 0 faster than $h$: 
-   $$\lim_{h \to 0} \frac{f(h)}{h} = 0$$
-
-**Note:** $h^2$ is $o(h)$ but $\sqrt{h}$ is not.
+   Where $o(h)$ is a function that goes to 0 faster than $h$
+   (e.g., $h^2$ is $o(h)$, but $\sqrt{h}$ is not).
 
 ---
 
 ### 1.2 Properties of Poisson Process
 
-From these three defining properties:
+These definitions lead to several key properties:
 
-**Distribution of increments:** $N_{t-s}$ has a Poisson distribution with mean $\lambda(t-s)$:
+* **Distribution of increments:** The number of events in a time
+  interval $N_{t-s}$ follows a Poisson distribution with mean
+  $\lambda(t-s)$:
+  $$\mathbb{P}(N_{t-s} = n) = \exp(-\lambda(t-s)) \frac{(\lambda(t-s))^n}{n!}$$
 
-$$\mathbb{P}(N_{t-s} = n) = \exp(-\lambda(t-s)) \frac{(\lambda(t-s))^n}{n!}$$
+* **Inter-arrival times:** The time between two successive events
+  follows an exponential distribution with an expectation of
+  $\frac{1}{\lambda}$.
 
-**Inter-arrival times:** The time between two successive events follows an exponential distribution with expectation $\frac{1}{\lambda}$.
-
-**First arrival time:** Let $\tau_0 = 0$ and $\tau_n$ be the arrival time of the $n$-th event. For $t > 0$:
-
-$$\mathbb{P}[\tau_n - \tau_{n-1} \leq t] = 1 - e^{-\lambda t}$$
-
-**Time-varying intensity:** If the arrival intensity is a deterministic function of time:
-
-$$\mathbb{P}[\tau_1 \leq t] = 1 - e^{-\int_0^t \lambda_s \, ds}$$
+* **Time-varying intensity:** If the arrival intensity $\lambda_s$
+  is a non-random function of time, the probability of the first
+  arrival time is:
+  $$\mathbb{P}[\tau_1 \leq t] = 1 - e^{-\int_0^t \lambda_s \, ds}$$
 
 ---
 
 ### 1.3 Cox Process
 
+This is a key upgrade for finance. What if the event intensity
+is *itself* random?
+
 **Extension to stochastic intensity:**
 
-If the arrival intensity is a positive stochastic process $\{\lambda_t\}$, then:
+If the arrival intensity is a positive stochastic process
+$\{\lambda_t\}$, then the process $N$ is called a **Cox process**.
+
+The probability of the first arrival now involves an expectation:
 
 $$\mathbb{P}[\tau_1 \leq t] = 1 - \mathbb{E}^{\mathbb{P}}\left[e^{-\int_0^t \lambda_s \, ds}\right]$$
 
-In this case, $N$ is called a **Cox process**.
-
-**Interpretation:** A Cox process is a Poisson process with stochastic intensity, allowing for time-varying and random arrival rates. This is used to model fewer but more relevant jumps in financial markets.
+**Interpretation:** A Cox process is simply a Poisson process but
+with a random, time-varying intensity. This is far more realistic
+for finance, as it allows for jump clusters (many jumps in a
+crisis, few jumps in calm markets).
 
 ---
 
 ## 2. Quadratic Variation (QV)
 
+Now that we have a tool for jumps (Cox process), we need a way to
+measure *total* volatility.
+
+**Quadratic Variation (QV)** is the *theoretical* measure of total
+variation for a price path, including both smooth moves (diffusion)
+and discrete jumps.
+
 ### 2.1 Definition
+
+**In plain English:** QV is what you get if you sum up all the
+tiny, squared price changes over a period, as the time interval
+for each change shrinks to zero.
 
 **Formal Definition:**
 
-Let $\{X_t\}_{t\geq 0}$ be a stochastic process on $(\Omega, \mathcal{F}, \mathbb{P})$ and $0 = t_0 < t_1^{(n)} < \cdots < t_n^{(n)} = T$ be a partition of $[0,T]$ such that:
+Let $\{X_t\}_{t\geq 0}$ be a stochastic process. Let
+$0 = t_0 < t_1^{(n)} < \cdots < t_n^{(n)} = T$ be a partition
+(a set of time steps) of $[0,T]$ that gets infinitely fine.
 
-$$\lim_{n \to \infty} \max_{i \in \{1,2,\ldots,n\}} |t_i^{(n)} - t_{i-1}^{(n)}| = 0$$
-
-A particular case is equally spaced discretization: $t_i^{(n)} = iT/n$.
-
-The **quadratic variation** of $X$ on $[0,T]$ is, if the limit exists:
+The **quadratic variation** of $X$ on $[0,T]$ is the limit
+of the sum of squared increments:
 
 $$[X]_T = \lim_{n \to \infty} \sum_{i=1}^n \left(X_{t_i^{(n)}} - X_{t_{i-1}^{(n)}}\right)^2$$
 
@@ -75,112 +101,120 @@ $$[X]_T = \lim_{n \to \infty} \sum_{i=1}^n \left(X_{t_i^{(n)}} - X_{t_{i-1}^{(n)
 
 ### 2.2 The Market Model
 
-The log-price dynamics of an asset is characterized by a stochastic differential equation:
+To measure the QV of an asset, we first need a model for its price.
+We model the log-price dynamics with a jump-diffusion SDE:
 
 $$d\log(S_t) = \mu_t \, dt + \sqrt{V_t} \, dW_t^{\mathbb{P}} + dJ_t^{\mathbb{P}}$$
 
 where:
 
-- $W^{\mathbb{P}}$ is a $\mathbb{P}$-Brownian motion
-- $J^{\mathbb{P}}$ is a jump process
-- $\mu$ (drift) and $\sqrt{V_t}$ (instantaneous stochastic volatility) are predictable processes
+- $W^{\mathbb{P}}$ is a $\mathbb{P}$-Brownian motion (continuous noise)
+- $J^{\mathbb{P}}$ is a jump process (discontinuous noise)
+- $\mu$ (drift) and $\sqrt{V_t}$ (instantaneous stochastic
+  volatility) are predictable processes
 
 **Jump structure:**
 
+The jump process $J_t$ is the sum of all jump sizes ($Y_i$)
+up to time $t$:
 $$J_t = \sum_{i=1}^{N_t} Y_i$$
-
-where:
-
-- The counting process $N$ is a Cox process (Poisson process with stochastic intensity $\{\lambda_t\}$)
-- $\{Y_i\}_{i \in \mathbb{N}}$ are the jump sizes
-
-**Rationale for Cox process:** Using Cox instead of Poisson allows for fewer jumps, but more relevant ones that better capture market dynamics.
+where $N_t$ is the Cox process (from Sec 1.3) that counts
+the jumps.
 
 ---
 
 ### 2.3 Quadratic Variation of Jump-Diffusion Process
 
+When we apply the QV definition (Sec 2.1) to our market model
+(Sec 2.2), we get a fundamental result:
+
 **Key Result:**
 
-The quadratic variation of $\log(S_t)$ is:
+The quadratic variation of the log-price $\log(S_t)$ splits
+perfectly into two parts:
 
 $$[\log(S)]_T = \underbrace{\int_0^T V_t \, dt}_{\text{Integrated variance}} + \underbrace{\sum_{i=1}^{N_T} Y_i^2}_{\text{Sum of squared jumps}}$$
 
 **Components:**
 
-- **Integrated variance:** $\int_0^T V_t \, dt$ - captures the cumulative effect of continuous volatility
-- **Jump contribution:** $\sum_{i=1}^{N_T} Y_i^2$ - captures the discrete jumps in prices
+- **Integrated variance:** The cumulative effect of all the
+  continuous, smooth volatility.
+- **Jump contribution:** The cumulative effect of all the
+  discrete, sudden price jumps.
 
 **Daily version:**
 
-For a day starting at $t$ and ending at $t + \tau$:
+For a day from $t$ to $t + \tau$:
 
-$$QV_{t,t+\tau} = [\log(S)]_{t+\tau} - [\log(S)]_t = \int_t^{t+\tau} V_s \, ds + \sum_{i=N_t}^{N_{t+\tau}} Y_i^2$$
+$$QV_{t,t+\tau} = \int_t^{t+\tau} V_s \, ds + \sum_{i=N_t}^{N_{t+\tau}} Y_i^2$$
 
-This decomposition is fundamental for separating continuous and discontinuous price movements.
+This decomposition is fundamental for separating continuous
+and discontinuous price movements.
 
 ---
 
 ## 3. Realized Measures
 
+Quadratic Variation (Sec 2) is theoretical. We can't observe
+$V_t$ or the exact jumps directly.
+
+This section introduces **"realized measures,"** which are
+*practical estimators* of QV that we can calculate from
+high-frequency (intraday) data.
+
 ### 3.1 Realized Variance (RV)
 
 **Motivation:**
 
-Barndorff-Nielsen and Shephard propose using RV as a proxy for the quadratic variation of a semi-martingale.
+We want a practical proxy for the theoretical QV.
 
 **Definition:**
 
-Let:
+First, define an intraday return. If we sample $n$ times
+per day (e.g., $n=390$ for 1-minute data), the $i$-th
+return is:
 
 $$R_{t+i\frac{\tau}{n}} = \log S_{t+i\frac{\tau}{n}} - \log S_{t+(i-1)\frac{\tau}{n}}$$
 
-be an intraday return.
-
-The **realized variance** is:
+The **realized variance (RV)** is simply the sum of these
+squared intraday returns:
 
 $$RV_{t,t+\tau}^{(n)} = \sum_{i=1}^n R_{t+i\frac{\tau}{n}}^2$$
-
-where:
-
-- $\tau = \frac{1}{252}$ is the length (in years) of a business day
-- $n$ is the number of periods per day
-
-**Common frequencies:**
-
-- $n = 390$ if returns are calculated every minute (6.5 hours × 60 minutes)
-- $n = 78$ if sampling every 5 minutes
 
 ---
 
 ### 3.2 Relationship to Quadratic Variation
 
-The daily quadratic variation satisfies:
+The key insight is that RV is a practical estimator for the
+theoretical QV. As the sampling frequency $n$ gets infinitely
+large, RV converges to QV:
 
-$$\begin{align}
-QV_{t,t+\tau} &= [\log(S)]_{t+\tau} - [\log(S)]_t \\
-&= \lim_{n \to \infty} \sum_{i=1}^n \left(\log S_{t+i\frac{\tau}{n}} - \log S_{t+(i-1)\frac{\tau}{n}}\right)^2 \\
-&= \lim_{n \to \infty} \sum_{i=1}^n R_{t+i\frac{\tau}{n}}^2 \\
-&\approx RV_{t,t+\tau}^{(n)}
-\end{align}$$
+$$QV_{t,t+\tau} = \lim_{n \to \infty} RV_{t,t+\tau}^{(n)}$$
 
-**Conclusion:** For a given $n \in \mathbb{N}$, the realized variance is a proxy for the daily quadratic variation.
+**Conclusion:** For a large $n$, the realized variance is a
+good proxy for the daily quadratic variation.
+
+$$QV_{t,t+\tau} \approx RV_{t,t+\tau}^{(n)}$$
 
 ---
 
 ### 3.3 Decomposition
 
-Combining with the QV decomposition:
+By combining the relationships from Sec 2.3 and 3.2, we see
+what RV is actually measuring:
 
-$$QV_{t,t+\tau} = \underbrace{\int_t^{t+\tau} V_s \, ds}_{\text{Integrated variance}} + \underbrace{\sum_{i=N_t}^{N_{t+\tau}} Y_i^2}_{\text{Sum of squared jumps}} \approx RV_{t,t+\tau}^{(n)}$$
+$$RV_{t,t+\tau}^{(n)} \approx QV_{t,t+\tau} = \underbrace{\int_t^{t+\tau} V_s \, ds}_{\text{Integrated variance}} + \underbrace{\sum_{i=N_t}^{N_{t+\tau}} Y_i^2}_{\text{Sum of squared jumps}}$$
 
-This means RV captures both continuous and jump contributions to total variability.
+This means **RV captures both continuous and jump contributions**
+to total variability.
 
 ---
 
 ### 3.4 Bipower Variation (BV)
 
-**Purpose:** Separate the continuous component from jumps.
+**Goal:** A problem with RV is that it mixes continuous vol
+and jumps. We need a way to separate them. That is the
+purpose of Bipower Variation.
 
 **Definition:**
 
@@ -188,45 +222,54 @@ $$BV_{t,t+\tau}^{(n)} = \frac{\pi}{2} \sum_{i=2}^n \left|R_{t+i\frac{\tau}{n}}\r
 
 **Key Property:**
 
-Barndorff-Nielsen and Shephard (2006) show that BV is a consistent estimator of the continuous part of QV:
+Bipower Variation (BV) is a consistent estimator of *only*
+the continuous part of QV:
 
 $$BV_{t,t+\tau}^{(n)} \xrightarrow{n \to \infty} \int_t^{t+\tau} V_s \, ds$$
 
-**Intuition:** By taking products of consecutive absolute returns rather than squared returns, BV is less sensitive to large jumps (which appear in only one return), making it robust to jump contamination.
+**Intuition:** A large jump affects only *one* return $R_i$.
+By multiplying *adjacent* returns $|R_i| |R_{i-1}|$, the
+impact of that single large jump is minimized. This makes
+BV "robust" to jumps.
 
 ---
 
 ### 3.5 Jump Component Estimation
 
-From the decomposition:
+This gives us a simple way to estimate the jump component.
+We know:
 
-$$QV_{t,t+\tau} = \underbrace{\int_t^{t+\tau} V_t \, dt}_{\approx BV_{t,t+\tau}^{(n)}} + \underbrace{\sum_{i=N_t}^{N_{t+\tau}} Y_i^2}_{\text{Jump component}} \approx RV_{t,t+\tau}^{(n)}$$
+1. $RV^{(n)} \approx \text{Total QV (Continuous + Jumps)}$
+2. $BV^{(n)} \approx \text{Continuous Part (Integrated Variance)}$
 
-**In theory:** $RV_{t,t+\tau}^{(n)} > BV_{t,t+\tau}^{(n)}$
-
-**In practice:** This doesn't always hold due to estimation error. Therefore:
+Therefore, the jump part is just the difference:
 
 $$\sum_{i=N_t}^{N_{t+\tau}} Y_i^2 \approx \max\left(RV_{t,t+\tau}^{(n)} - BV_{t,t+\tau}^{(n)}, 0\right)$$
 
-This provides an estimate of the total jump variation over the period.
+We use $\max(\dots, 0)$ because in the real world,
+sampling error can sometimes make $BV > RV$.
 
 ---
 
 ## 4. Implementation
 
+Theory is one thing, but calculating these measures in practice
+is tricky. This section covers the real-world challenges, namely
+**"microstructure noise,"** and the solution: **subsampling.**
+
 ### 4.1 Notation and Time Conventions
 
-- **Time units:** Time is measured in years
-- **Trading day:** The day starts at $t$ and ends at $t + \tau$ where $\tau = \frac{1}{252}$ (252 business days per year)
-- **Data frequency:** The dataset contains the last traded price at each minute
-- **Market open:** 6.5 hours per day → $n = 6.5 \times 60 = 390$ minutes per business day
-- **Time between consecutive observations:** $\Delta = \frac{1}{252} \cdot \frac{1}{390}$
+- **Time units:** Time $t$ is measured in years.
+- **Trading day:** A day has length $\tau = \frac{1}{252}$ years.
+- **Data frequency:** We have 1-minute price data.
+- **Market open:** 6.5 hours/day $\to n = 390$ minutes/day.
+- **Time between observations:** $\Delta = \frac{1}{252} \cdot \frac{1}{390}$.
 
-**$k$-minute returns:** For returns sampled every $k$ minutes:
+**$k$-minute returns:**
 
 - **Time step:** $h = k\Delta$
-- **Log-return for $i$-th period:** $R_{t+ih} = \log S_{t+ih} - \log S_{t+(i-1)h}$
-- **Number of periods per day:** $n(k) = \lfloor\frac{390}{k}\rfloor$
+- **Log-return:** $R_{t+ih} = \log S_{t+ih} - \log S_{t+(i-1)h}$
+- **Periods per day:** $n(k) = \lfloor\frac{390}{k}\rfloor$
 
 ---
 
@@ -234,277 +277,272 @@ This provides an estimate of the total jump variation over the period.
 
 **The Issue:**
 
-The theoretical result states:
-
-$$QV_{t,t+\tau} = \lim_{n \to \infty} RV_{t,t+\tau}^{(n)}$$
-
-One might think: "Use $n$ as large as possible for better estimates."
+The theory says $RV \to QV$ as $n \to \infty$. This suggests
+we should use the highest frequency possible (e.g.,
+tick-by-tick data).
 
 **This is wrong!**
 
-**Why?**
+**Why?** Real-world prices are not perfect.
 
-1. **Bid-ask bounce:** There is no single "THE price" - there's a bid price, ask price, and the entire limit order book structure. If we sample at very high frequency, RV becomes a sum of many squared $\log(\text{bid}/\text{ask})$ ratios, which increases artificially with $n$.
+1. **Bid-ask bounce:** The price you sample might be a bid
+   or an ask. Sampling too fast just measures the
+   bid-ask spread, not the true price movement.
+2. **Price discretization:** Prices are rounded to the
+   nearest cent.
 
-2. **Price discretization:** Traded prices cannot take a continuum of values - they are rounded numbers (e.g., to the nearest cent). The traded price is only approximately described by the continuous jump-diffusion model.
-
-These effects are called **microstructure noise**.
+These effects are called **microstructure noise**. At very
+high frequencies, this noise dominates the true signal,
+and our RV estimator becomes biased and unreliable.
 
 ---
 
 ### 4.3 Naive Estimators
 
-Let $n(k) = \lfloor\frac{390}{k}\rfloor$ be the number of $k$-minute periods during a day.
+A "naive" solution is to just use $k$-minute returns
+(e.g., $k=5$) instead of 1-minute returns.
 
-**Naive Realized Variance:**
-
+**Naive Realized Variance ($k$-min):**
 $$RV_{t,t+\tau}^{\text{Naive}(k)} = \sum_{i=1}^{n(k)} R_{t+ih}^2$$
 
-**Naive Bipower Variation:**
-
+**Naive Bipower Variation ($k$-min):**
 $$BV_{t,t+\tau}^{\text{Naive}(k)} = \frac{\pi}{2} \sum_{i=2}^{n(k)} |R_{t+ih}||R_{t+(i-1)h}|$$
 
-where $h = k\Delta$.
-
-**Problem:** These estimators throw away data. For example, with $k=5$, we use only 20% of available observations.
+**Problem:** This throws away 80% of the data! If we use
+5-minute returns, we ignore the data from minutes
+1, 2, 3, 4, 6, 7, 8, 9, etc.
 
 ---
 
 ### 4.4 Subsampling Approach
 
-**Objective:** Use all available data without suffering from microstructure noise.
+**Objective:** Use all available 1-minute data without
+suffering from microstructure noise.
 
 **Method:**
+We can create $k$ different 5-minute grids, each
+starting at a different minute.
 
-1. **Create multiple subgrids:** For $k=5$ (5-minute returns), there are five 5-minute subgrids:
-   - Subgrid 0: $\{5, 10, 15, \ldots, 390\}$
-   - Subgrid 1: $\{6, 11, 16, \ldots, 386\}$
-   - Subgrid 2: $\{7, 12, 17, \ldots, 387\}$
-   - Subgrid 3: $\{8, 13, 18, \ldots, 388\}$
-   - Subgrid 4: $\{9, 14, 19, \ldots, 389\}$
+1. **Create $k$ subgrids:** For $k=5$:
+    - Subgrid 0: {5, 10, 15, ...} (returns 1-5, 6-10, ...)
+    - Subgrid 1: {6, 11, 16, ...} (returns 2-6, 7-11, ...)
+    - Subgrid 2: {7, 12, 17, ...} (returns 3-7, 8-12, ...)
+    - Subgrid 3: {8, 13, 18, ...}
+    - Subgrid 4: {9, 14, 19, ...}
 
-2. **Compute naive estimator on each subgrid**
-3. **Average across all subgrids**
+2. **Compute the naive estimator on each subgrid.**
+3. **Average the $k$ estimators together.**
 
 **Subsampling Realized Variance:**
-
 $$RV_{t,t+\tau}^{\text{Subsampling}(k)} = \frac{1}{k} \sum_{j=0}^{k-1} RV_{t+j\Delta, t+\tau}^{\text{Naive}(k)}$$
 
 **Subsampling Bipower Variation:**
-
 $$BV_{t,t+\tau}^{\text{Subsampling}(k)} = \frac{1}{k} \sum_{j=0}^{k-1} BV_{t+j\Delta, t+\tau}^{\text{Naive}(k)}$$
 
 **Advantages:**
 
-- Uses all available data (no information loss)
-- Reduces the impact of microstructure noise by averaging
-- More robust estimates compared to naive approach
+- Uses all available data (no information loss).
+- Reduces the impact of microstructure noise by averaging.
+- Provides more robust and efficient estimates.
 
-**Practical Recommendation:** Use $k=5$ (5-minute returns) as this provides a good balance between:
-- Avoiding microstructure noise (not too small $k$)
-- Maintaining sufficient observations (not too large $k$)
+**Practical Recommendation:** Use $k=5$ (5-minute intervals)
+as a good balance between avoiding noise (large $k$)
+and having enough data points (small $k$).
 
 ---
 
 ## 5. Implied Volatility (IV)
 
+So far, all our measures (RV, BV) have been
+**backward-looking** (historical). We now turn to
+**forward-looking** measures, which are derived from
+option prices.
+
+The most fundamental is **Implied Volatility (IV)**.
+
 ### 5.1 Definition
 
-**Implied Volatility** $IV_{K,\tau}$ is the volatility level that, when plugged into the Black-Scholes call price formula, matches the observed market price $C_{K,\tau}^{obs}$:
+**Implied Volatility** $IV_{K,\tau}$ is the *single* volatility
+number that, when you plug it into the Black-Scholes
+option pricing formula, makes the formula's price
+equal the *observed market price* $C_{K,\tau}^{obs}$.
 
-$$C_{K,\tau}^{obs} = e^{-r\tau}F_{t,\tau}\left[\Phi\left(\frac{\ln\frac{F_{t,\tau}}{K} + \frac{IV_{K,\tau}^2}{2}\tau}{IV_{K,\tau}\sqrt{\tau}}\right) - \frac{K}{F_{t,\tau}}\Phi\left(\frac{\ln\frac{F_{t,\tau}}{K} - \frac{IV_{K,\tau}^2}{2}\tau}{IV_{K,\tau}\sqrt{\tau}}\right)\right]$$
-
-where:
-
-- $\Phi$ is the cumulative distribution function of a standard normal random variable
-- $F_{t,\tau} = \exp\left(-\int_t^{t+\tau}(r_u - q_u)\,du\right)$ is the forward price
-- $K$ is the strike price
-- $\tau$ is the time-to-maturity
-- $r$ and $q$ are the annualized spot rate and dividend rate
+It is the $\sigma$ that solves this equation:
+$$C_{K,\tau}^{obs} = \text{BlackScholes}(S, K, \tau, r, q, \sigma=IV_{K,\tau})$$
 
 ---
 
 ### 5.2 Interpretation
 
-**Forward-looking measure:** IV is a measure of the risk-neutral forward-looking variability in returns over the lifetime of the option.
-
-**Not validation of Black-Scholes:** IV is NOT an acknowledgment of the validity of the Black-Scholes formula. If it were, IV wouldn't vary with strike price $K$ or time-to-maturity $\tau$.
-
-**Why is it useful?**
-
-1. **Bijective relationship:** There is a one-to-one relationship between IV and option prices (for positive volatility)
-2. **Comparable magnitudes:** Unlike option prices (which vary significantly with moneyness), IV remains of the same order of magnitude across the entire surface $(K, \tau)$
-3. **Industry standard:** It is the lingua franca of option markets - traders quote IVs, not prices
-
----
+- **Forward-looking:** IV is the market's *expectation*
+  of volatility between now and the option's expiry.
+- **Risk-Neutral:** It is a "risk-neutral" measure
+  (under $\mathbb{Q}$), not a "real-world" one
+  (under $\mathbb{P}$). It includes a risk premium.
+- **Not a validation of Black-Scholes:** The fact
+  that different strikes $K$ have different IVs
+  (the "volatility smile") *proves* the Black-Scholes
+  model is wrong.
+- **A Language, Not a Model:** IV is simply the
+  *lingua franca* of the options market. Traders quote
+  IVs, not prices, because it's an easier-to-compare
+  number.
 
 ### 5.3 Put Options
 
-An analogous measure can be derived for put options using the Black-Scholes put formula.
-
-Put-call parity ensures consistency between call and put IVs for the same strike and maturity.
+An analogous IV can be backed out using the
+Black-Scholes put formula. Put-call parity ensures
+these IVs are consistent.
 
 ---
 
 ## 6. VIX Index
 
+IV (Sec 5) gives you a volatility for *one* strike
+and *one* maturity. The **VIX Index** is an innovation
+that combines a whole *strip* of options to create a
+*single* measure of 30-day expected market volatility.
+
 ### 6.1 The Carr-Madan Formula
 
+To build the VIX, we need a tool that lets us
+replicate *any* payoff using a portfolio of options.
+This is the **Carr-Madan formula**.
+
 **Statement:**
+It states that the value of any derivative with
+payoff $f(S_\tau)$ can be replicated by a static
+position in bonds, futures, and a continuum of
+out-of-the-money puts and calls.
 
-For a twice-differentiable payoff function $f$ and strike level $k$:
-
-$$\mathbb{E}^{\mathbb{Q}}[e^{-r\tau}f(S_\tau)] = f(k)e^{-r\tau} + f'(k)[C(k,\tau) - P(k,\tau)] + \int_0^k f''(K)P(K,\tau)\,dK + \int_k^\infty f''(K)C(K,\tau)\,dK$$
-
-where $C(K,\tau)$ and $P(K,\tau)$ are call and put prices with strike $K$ and maturity $\tau$.
-
-**Put-call parity:**
-
-$$C(K,\tau) - P(K,\tau) = S_0 - Ke^{-r\tau}$$
-
-Setting $k = F_{0,\tau} = e^{r\tau}S_0$ (the futures price), the second term vanishes.
-
-**Interpretation:** Any derivative with payoff $f(S_\tau)$ can be hedged using:
-- A continuum of put options (for $K < k$)
-- A continuum of call options (for $K > k$)
-
-This is static hedging using infinitely many options.
+**Interpretation:** This formula provides a "recipe"
+to build any payoff we want. For the VIX, we want
+to build a payoff that equals future variance.
 
 ---
 
-### 6.2 VIX - Historical Perspective
+### 6.2 VIX - Theoretical Foundation
 
 **Motivation:**
+The VIX is designed to be the "expected integrated
+variance" under the risk-neutral measure.
 
-In a diffusion framework, the forward price satisfies:
-
-$$dF_{t,\tau} = \sqrt{V_t}F_{t,\tau}\,dW_t^{\mathbb{Q}}$$
-
-Applying Itô's formula to $\ln F_{t,\tau}$:
-
-$$d\ln F_{t,\tau} = \frac{1}{F_{t,\tau}}dF_{t,\tau} - \frac{1}{2}\frac{1}{F_{t,\tau}^2}V_tF_{t,\tau}^2\,dt = \sqrt{V_t}\,dW_t^{\mathbb{Q}} - \frac{1}{2}V_t\,dt$$
-
-Integrating from $0$ to $\tau$:
-
-$$\ln\frac{F_{t,\tau}}{F_{t,0}} = \int_0^\tau \sqrt{V_s}\,dW_s^{\mathbb{Q}} - \frac{1}{2}\int_0^\tau V_s\,ds$$
-
-Taking expectations under $\mathbb{Q}$ (the martingale term vanishes):
-
-$$\mathbb{E}^{\mathbb{Q}}\left[\ln\frac{F_{t,\tau}}{F_{0,\tau}}\right] = -\frac{1}{2}\mathbb{E}^{\mathbb{Q}}\left[\int_0^\tau V_s\,ds\right]$$
-
-Rearranging:
+The VIX is built on this key theoretical relationship,
+which connects expected variance to the expected log-return
+(this relationship is derived using Itô's formula, which
+we omit):
 
 $$\boxed{\frac{1}{\tau}\mathbb{E}^{\mathbb{Q}}\left[\int_0^\tau V_t\,dt\right] = -\frac{2}{\tau}\mathbb{E}^{\mathbb{Q}}\left[\ln\frac{F_{t,\tau}}{F_{0,\tau}}\right]}$$
 
-This is the **theoretical foundation of the VIX**!
+This is the **theoretical foundation of the VIX**. It
+shows that "expected variance" (left side) is equal
+to an "expected log-payoff" (right side).
 
 ---
 
 ### 6.3 VIX Construction Using Carr-Madan
 
-Apply Carr-Madan formula with:
+The theoretical formula (Sec 6.2) involves an
+*expectation*, which we can't observe. The
+Carr-Madan formula (Sec 6.1) gives us a practical
+way to *replicate* this expectation using observable
+option prices.
 
-$$f(F) = -\frac{2}{\tau}\ln\frac{F}{F_{0,\tau}}$$
-
-Then:
-- $f'(F) = -\frac{2}{\tau}\frac{1}{F}$
-- $f''(F) = \frac{2}{\tau}\frac{1}{F^2}$
+We apply the Carr-Madan formula for the specific
+payoff $f(F) = -\frac{2}{\tau}\ln\frac{F}{F_{0,\tau}}$.
+This gives the continuous formula for the VIX squared:
 
 **Continuous formula:**
-
-$$VIX^2 = \mathbb{E}^{\mathbb{Q}}\left[e^{-r\tau}\left(-\frac{2}{T}\ln\frac{S_\tau}{F_{0,\tau}}\right)\right] = \frac{2}{T}\left[\int_0^{F_{0,\tau}} \frac{1}{K^2}P(K,\tau)\,dK + \int_{F_{0,\tau}}^\infty \frac{1}{K^2}C(K,\tau)\,dK\right]$$
+$$VIX^2 = \frac{2}{T}\left[\int_0^{F_{0,\tau}} \frac{1}{K^2}P(K,\tau)\,dK + \int_{F_{0,\tau}}^\infty \frac{1}{K^2}C(K,\tau)\,dK\right]$$
 
 ---
 
 ### 6.4 Discretized VIX Formula
 
 **Practical implementation:**
+In reality, we don't have a *continuum* of options,
+just a discrete set of strikes $K_i$. We can
+approximate the integral using a sum
+(the trapezoidal rule).
 
-Let $K_1 < K_2 < \cdots < K_j < F_{0,\tau} < K_{j+1} < \cdots < K_n$ be the available strike prices.
+This gives the practical, discretized formula for VIX:
 
-Using the trapezoidal rule for numerical integration:
+$$\boxed{VIX^2 \approx \sum_{i} \frac{2}{T} \frac{\Delta K_i}{K_i^2} \times \text{Price}(K_i)}$$
 
-$$\boxed{VIX^2 \approx \frac{2}{T}\frac{1}{K_1^2}P(K_1,\tau)\frac{K_2-K_1}{2}}$$
-
-$$\boxed{+ \sum_{i=2}^{j-1}\frac{2}{T}\frac{1}{K_i^2}P(K_i,\tau)\frac{\Delta K_i}{2}}$$
-
-$$\boxed{+ \sum_{i=j+1}^{n-1}\frac{2}{T}\frac{1}{K_i^2}C(K_i,\tau)\frac{\Delta K_i}{2}}$$
-
-$$\boxed{+ \frac{2}{T}\frac{1}{K_n^2}C(K_n,\tau)\frac{K_n - K_{n-1}}{2}}$$
-
-where $\Delta K_i = K_{i+1} - K_{i-1}$.
+Where $\text{Price}(K_i)$ is the price of an
+out-of-the-money option (put or call) at strike $K_i$,
+and $\Delta K_i$ is the spacing between strikes.
 
 **Key features:**
 
-- **Uses out-of-the-money options:**
-  - Put options for $K < F_{0,\tau}$ (in-the-money calls replaced by OTM puts via put-call parity)
-  - Call options for $K > F_{0,\tau}$ (in-the-money puts replaced by OTM calls)
-
-- **Model-free:** Requires no parametric model assumptions beyond smoothness
-- **Observable:** Everything needed (option prices, strikes, maturity) is directly observable
+- **Uses out-of-the-money options:** It uses OTM
+  puts for $K < F$ and OTM calls for $K > F$.
+- **Model-free:** This calculation does *not* use
+  the Black-Scholes model at all.
+- **Observable:** Everything in the formula (option
+  prices, strikes, maturity) is directly observable
+  in the market.
 
 ---
 
 ### 6.5 VIX Properties
 
-**Time horizon:**
-
-- VIX is typically computed for $\tau = \frac{30}{365}$ (30-day horizon)
-- For any day $t$: $VIX_t(\tau) = \sqrt{VIX_t^2(\tau)}$
-
-**Multiple horizons:**
-
-- VIX indices now exist for various horizons (9-day, 3-month, etc.)
-- For horizons without traded options, VIX is obtained by linear interpolation between the two nearest traded maturities: $\tau_1 \leq \tau \leq \tau_2$
-
-**Interpretation:**
-
-- VIX measures expected integrated variance under the risk-neutral measure $\mathbb{Q}$
-- It is a forward-looking volatility measure
-- **Assumption:** No jumps in the underlying return process (diffusion framework)
-- Often called the **"fear index"** - it rises during market turmoil
+- **Time horizon:** VIX is quoted for a
+  constant 30-day horizon ($\tau = 30/365$).
+  This is achieved by interpolating between the
+  two nearest option expirations.
+- **Interpretation:** VIX measures the
+  *risk-neutral expected integrated variance*
+  over the next 30 days.
+- **Assumption:** The derivation assumes no jumps
+  (a pure diffusion framework).
+- **"Fear Index":** It is often called the
+  "fear index" because it rises sharply
+  during market turmoil and investor panic.
 
 ---
 
 ## 7. Comprehensive Summary
 
+This section pulls everything together, creating a
+taxonomy to compare all the different volatility
+measures we've discussed.
+
 ### 7.1 Volatility Measures Taxonomy
 
-| Measure | Formula/Definition | Probability Measure | Direction | Observable? | Captures |
-|---------|-------------------|---------------------|-----------|-------------|----------|
-| **Instantaneous Variance** $V_t$ | From SDE: $d\log S_t = \mu_t dt + \sqrt{V_t}dW_t + dJ_t$ | $\mathbb{P}$ (physical) | Point-in-time | No | Modeler's instantaneous uncertainty |
-| **Integrated Variance** $\int_t^{t+\tau} V_s \, ds$ | Integral of instantaneous variance | $\mathbb{P}$ | Backward | No | Cumulative continuous variability |
-| **Quadratic Variation** $QV_{t,t+\tau}$ | $\int_t^{t+\tau} V_s \, ds + \sum_{i=N_t}^{N_{t+\tau}} Y_i^2$ | $\mathbb{P}$ | Backward | No | Total variability (diffusion + jumps) |
-| **Realized Variance** $RV_{t,t+\tau}$ | $\sum_{i=1}^n R_{t+i\tau/n}^2$ | $\mathbb{P}$ | Backward | Yes | Proxy for QV from high-frequency data |
-| **Bipower Variation** $BV_{t,t+\tau}$ | $\frac{\pi}{2}\sum_{i=2}^n \|R_{t+i\tau/n}\| \|R_{t+(i-1)\tau/n}\|$ | $\mathbb{P}$ | Backward | Yes | Continuous component (jump-robust) |
-| **Implied Volatility** $IV_{K,\tau}$ | Invert Black-Scholes: $C^{obs} = BS(IV)$ | $\mathbb{Q}$ (risk-neutral) | Forward | Yes | Risk-neutral forward volatility |
-| **VIX** | $VIX^2 = \sum \frac{2}{T K_i^2} \times$ (option prices) $\times \Delta K_i$ | $\mathbb{Q}$ | Forward | Yes | 30-day expected risk-neutral variance |
+| Measure                                      | Formula/Definition                              | Measure      | Direction     | Observable? | Captures                          |
+|:---------------------------------------------|:------------------------------------------------|:-------------|:--------------|:------------|:----------------------------------|
+| **Inst. Variance** $V_t$                     | From SDE $d\log S_t = \dots$                    | $\mathbb{P}$ | Point-in-time | No          | Theoretical uncertainty           |
+| **Integ. Variance** $\int_t^{t+\tau} V_s ds$ | Integral of $V_s$                               | $\mathbb{P}$ | Backward      | No          | Cumulative continuous vol         |
+| **Quad. Variation** $QV_{t,t+\tau}$          | $\int V_s ds + \sum Y_i^2$                      | $\mathbb{P}$ | Backward      | No          | Total vol (diffusion + jumps)     |
+| **Realized Var.** $RV_{t,t+\tau}$            | $\sum R_i^2$                                    | $\mathbb{P}$ | Backward      | Yes         | Proxy for QV (total vol)          |
+| **Bipower Var.** $BV_{t,t+\tau}$             | $\sum \|R_i\| \|R_{i-1}\|$                      | $\mathbb{P}$ | Backward      | Yes         | Proxy for Integ. Var (continuous) |
+| **Implied Vol.** $IV_{K,\tau}$               | Invert Black-Scholes                            | $\mathbb{Q}$ | Forward       | Yes         | Risk-neutral vol for one option   |
+| **VIX**                                      | $\sum \frac{\Delta K}{K^2} \times \text{Price}$ | $\mathbb{Q}$ | Forward       | Yes         | 30-day risk-neutral expected vol  |
 
 ---
 
 ### 7.2 Key Relationships
 
-**Under $\mathbb{P}$ measure:**
+**Under $\mathbb{P}$ measure (Historical):**
 
-$$\underbrace{V_t}_{\text{Instantaneous}} \xrightarrow{\text{integrate}} \underbrace{\int_t^{t+\tau} V_s \, ds}_{\text{Integrated Variance}} \subset \underbrace{QV_{t,t+\tau}}_{\text{+ Jumps}}$$
+$$\underbrace{V_t}_{\text{Instantaneous}} \xrightarrow{\text{Integrate}} \underbrace{\int_t^{t+\tau} V_s \, ds}_{\text{Integrated Variance}} \subset \underbrace{QV_{t,t+\tau}}_{\text{+ Jumps}}$$
 
-$$\underbrace{BV_{t,t+\tau}^{(n)}}_{\text{Observable}} \xrightarrow{n \to \infty} \int_t^{t+\tau} V_s \, ds \quad \text{(jump-robust)}$$
+$$\underbrace{BV_{t,t+\tau}^{(n)}}_{\text{Observable}} \xrightarrow{n \to \infty} \int_t^{t+\tau} V_s \, ds \quad \text{(Jump-Robust)}$$
 
-$$\underbrace{RV_{t,t+\tau}^{(n)}}_{\text{Observable}} \xrightarrow{n \to \infty} QV_{t,t+\tau} \quad \text{(includes jumps)}$$
+$$\underbrace{RV_{t,t+\tau}^{(n)}}_{\text{Observable}} \xrightarrow{n \to \infty} QV_{t,t+\tau} \quad \text{(Includes Jumps)}$$
 
-**Jump estimation:**
-
+**Jump Estimation:**
 $$\text{Jump Variance} \approx \max(RV - BV, 0)$$
 
-**Under $\mathbb{Q}$ measure:**
-
+**Under $\mathbb{Q}$ measure (Forward-Looking):**
 $$VIX^2(\tau) \approx \frac{1}{\tau}\mathbb{E}^{\mathbb{Q}}\left[\int_0^\tau V_t \, dt\right]$$
 
 **$\mathbb{P}$ vs $\mathbb{Q}$:**
-
-- **Realized measures (RV, BV):** Based on historical high-frequency returns under physical measure
-- **Implied measures (IV, VIX):** Based on current option prices under risk-neutral measure
-- They measure different things and can diverge significantly!
+Realized measures (RV, BV) and Implied measures (IV, VIX)
+are **not** the same. They measure different things
+(real-world vs. risk-neutral) and can diverge
+significantly due to the volatility risk premium.
 
 ---
 
@@ -512,73 +550,71 @@ $$VIX^2(\tau) \approx \frac{1}{\tau}\mathbb{E}^{\mathbb{Q}}\left[\int_0^\tau V_t
 
 **For Realized Variance:**
 
-1. Collect high-frequency price data (e.g., 1-minute returns)
-2. Use subsampling with 5-minute intervals to avoid microstructure noise
-3. Compute $RV^{\text{Subsampling}(5)}$ and $BV^{\text{Subsampling}(5)}$
-4. Estimate jumps: $\max(RV - BV, 0)$
+1. Get high-frequency (e.g., 1-minute) price data.
+2. Use **subsampling** with 5-minute intervals to
+   avoid microstructure noise.
+3. Compute $RV^{\text{Subsampling}(5)}$ and
+   $BV^{\text{Subsampling}(5)}$.
+4. Estimate jumps: $\max(RV - BV, 0)$.
 
 **For VIX:**
 
-1. Collect out-of-the-money put and call prices for 30-day maturity
-2. Weight by $\frac{2}{T K_i^2} \times \Delta K_i$
-3. Sum across all strikes
-4. Take square root: $VIX = \sqrt{VIX^2}$
+1. Get a strip of OTM put and call prices for the
+   two expirations bracketing 30 days.
+2. Apply the VIX formula (Sec 6.4) to each
+   expiration.
+3. Linearly interpolate the two resulting $VIX^2$
+   values to get the 30-day $VIX^2$.
+4. Take the square root: $VIX = \sqrt{VIX^2}$.
 
 ---
 
 ### 7.4 Important Distinctions
 
-**Historical vs Forward-looking:**
+- **Historical (RV, BV):** What *did* happen?
+  Based on realized price paths.
+- **Forward-looking (IV, VIX):** What *does the
+  market expect* to happen? Based on option prices.
 
-- **Historical (RV, BV):** What happened? Based on realized price paths
-- **Forward-looking (IV, VIX):** What does the market expect? Based on option prices
+- **Physical $\mathbb{P}$ (RV, BV):** Real-world probabilities.
+  Used for risk management and forecasting.
+- **Risk-neutral $\mathbb{Q}$ (IV, VIX):** Market-implied
+  probabilities (includes risk premiums). Used for pricing.
 
-**Physical vs Risk-neutral:**
-
-- **Physical $\mathbb{P}$ (RV, BV):** Real-world probabilities
-- **Risk-neutral $\mathbb{Q}$ (IV, VIX):** Market-implied probabilities with risk premium
-
-**Continuous vs Total:**
-
-- **Continuous (BV):** Only diffusive component, robust to jumps
-- **Total (RV):** Both diffusive and jump components
+- **Continuous (BV):** Only the smooth, diffusive component.
+- **Total (RV):** Both diffusive and jump components.
 
 ---
 
 ### 7.5 Why This Matters
 
-1. **Risk Management:** Different measures for different purposes
-   - VIX for hedging future volatility
-   - RV for measuring realized risk exposure
-
-2. **Volatility Trading:**
-   - Variance swaps use RV as settlement
-   - VIX futures/options use VIX index
-
-3. **Model Calibration:**
-   - Calibrate jump models using $RV - BV$
-   - Calibrate diffusion models using BV
-
-4. **Market Microstructure:**
-   - Subsampling techniques essential for practical implementation
-   - Balance between data frequency and noise
+1. **Risk Management:** Use RV to measure historical
+   exposure; use VIX to hedge future exposure.
+2. **Volatility Trading:** Variance swaps settle on
+   RV; VIX futures trade on the VIX index.
+3. **Model Calibration:** Use $RV - BV$ to calibrate
+   jump models; use BV for diffusion models.
+4. **Market Microstructure:** Subsampling is
+   *essential* for any practical work with
+   high-frequency data.
 
 ---
 
 ## 8. Mathematical Foundations Summary
 
+This final section provides a brief reference for the
+core mathematical theorems that underpin the concepts
+in these notes.
+
 ### 8.1 Key Stochastic Calculus Results
 
 **Itô's formula (used for VIX derivation):**
-
 $$d(f(X_t)) = f'(X_t)dX_t + \frac{1}{2}f''(X_t)d[X]_t$$
 
 **Quadratic variation of Brownian motion:**
-
 $$[W]_t = t$$
 
 **Quadratic variation of jump process:**
-
 $$[J]_t = \sum_{i=1}^{N_t} (\Delta J_i)^2 = \sum_{i=1}^{N_t} Y_i^2$$
 
 ---
@@ -587,38 +623,19 @@ $$[J]_t = \sum_{i=1}^{N_t} (\Delta J_i)^2 = \sum_{i=1}^{N_t} Y_i^2$$
 
 $$\lim_{n \to \infty} \sum_{i=1}^n (X_{t_i} - X_{t_{i-1}})^2 = [X]_T \quad \text{(in probability)}$$
 
-This is why high-frequency sampling (large $n$) theoretically improves QV estimation, but microstructure noise limits this in practice.
+This is *why* high-frequency sampling (large $n$)
+theoretically works for estimating QV, (and why
+RV is a good proxy).
 
 ---
 
 ### 8.3 Convergence Results
 
 **RV convergence:**
-
 $$RV_{t,t+\tau}^{(n)} \xrightarrow{p} QV_{t,t+\tau} \quad \text{as } n \to \infty$$
 
 **BV convergence:**
-
 $$BV_{t,t+\tau}^{(n)} \xrightarrow{p} \int_t^{t+\tau} V_s \, ds \quad \text{as } n \to \infty$$
 
 where $\xrightarrow{p}$ denotes convergence in probability.
 
----
-
-## 9. References and Further Reading
-
-### Key Papers
-
-1. **Barndorff-Nielsen and Shephard (2002):** "Econometric analysis of realized volatility and its use in estimating stochastic volatility models"
-2. **Barndorff-Nielsen and Shephard (2003):** "Realized power variation and stochastic volatility"
-3. **Barndorff-Nielsen and Shephard (2004):** "Power and bipower variation with stochastic volatility and jumps"
-4. **Barndorff-Nielsen and Shephard (2006):** "Econometrics of testing for jumps in financial economics using bipower variation"
-5. **Carr and Madan (2001):** "Towards a theory of volatility trading"
-6. **Zhang, Mykland, and Aït-Sahalia (2005):** "A tale of two time scales: Determining integrated volatility with noisy high-frequency data"
-7. **Amaya et al. (2021):** Referenced for Cox process modeling in finance
-8. **Protter (1992):** "Stochastic Integration and Differential Equations" - theoretical foundations
-9. **CBOE White Paper:** "Volatility Index® Methodology" - official VIX construction
-
----
-
-**End of Lecture Notes**
