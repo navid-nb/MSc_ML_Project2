@@ -1,0 +1,282 @@
+%! Author = W. Boughattas
+%! Date   = 2025-11-18
+
+%========================
+% Preamble
+%========================
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+
+\usepackage{microtype}
+\usepackage{hyperref}
+
+% Math shortcuts
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Phedged}{P_T^{\text{hedged}}}
+\newcommand{\VaR}{\mathrm{VaR}}
+\newcommand{\CVaR}{\mathrm{CVaR}}
+
+%========================
+% Document
+%========================
+\begin{document}
+
+    \section{Problem Formulation}
+
+    We consider a pension fund exposed to the S\&P~500 and to a European-style payoff
+    \(\Psi(S_T)\) at a fixed horizon \(T\). The objective is to design a hedging strategy
+    that uses both a static position in options and a dynamically rebalanced position
+    in the underlying index, in order to maximize the risk-adjusted performance of the
+    hedged portfolio under a tail-risk constraint. The formulation follows the discrete-time
+    market model and hedging framework presented in the course notes
+    (\emph{Market Modeling}, B1, Sections~6 and~12).
+
+    \subsection{Market and Portfolio Dynamics}
+
+    Let \(\{S_t\}_{t=0,\ldots,T}\) denote the price of the underlying asset (e.g.\ S\&P~500),
+    observed at times \(t = 0,1,\ldots,T\) with step size \(\Delta = \tfrac{1}{252}\).
+    The discrete-time return dynamics under the physical measure \(\mathbb{P}\) follow
+    the general structure (B1, Section~6):
+    \begin{equation}
+        R_{t+1}
+        \;=\; \log\!\left(\frac{S_{t+1}}{S_t}\right)
+        \;=\; \alpha^P_{t+1} + \sqrt{V_{t+1}}\,Z_{t+1} + J_{t+1},
+    \end{equation}
+    where \(V_{t+1}\) is a (possibly stochastic) variance process, \(Z_{t+1}\) are
+    innovations (Gaussian or more general), and \(J_{t+1}\) captures possible jumps
+    or regime effects. The variance and regime dynamics can be modeled using the
+    volatility, state-space, and regime-switching frameworks of B2, B4, B5, and B6.
+
+    The hedging portfolio consists of a cash position \(\varphi_t\) and a position
+    \(\delta_t\) in the underlying \(S_t\). Following the self-financing discrete-time
+    setup with proportional transaction costs (Hedging problem II, B1, Section~12),
+    the portfolio value at time \(t\) is
+    \begin{equation}
+        V_t^\delta
+        \;=\; \varphi_t e^{r_t \Delta}
+        + \delta_t S_t e^{q_t \Delta},
+    \end{equation}
+    where \(r_t\) is the continuously compounded risk-free rate and \(q_t\) is the
+    dividend yield on \((t-1,t]\). The self-financing condition with proportional
+    transaction cost rate \(\kappa\) is
+    \begin{equation}
+        \varphi_{t+1} + \delta_{t+1} S_t
+        \;=\; V_t^\delta - \kappa S_t \left|\delta_{t+1} - \delta_t\right|.
+    \end{equation}
+
+    At maturity \(T\), the portfolio must cover the liability \(\Psi(S_T)\).
+    The (short) hedging error, as defined in the notes (Hedging problem III, B1, Section~12), is
+    \begin{equation}
+        \xi_T^\delta \;=\; \Psi(S_T) - V_T^\delta,
+    \end{equation}
+    which we interpret as a loss variable. The hedged profit-and-loss (P\&L) is
+    \begin{equation}
+        \Phedged \;=\; V_T^\delta - \Psi(S_T) \;=\; -\xi_T^\delta.
+    \end{equation}
+
+    \subsection{Static Option Position}
+
+    In addition to the dynamic trading strategy in the underlying, the fund takes a
+    static position of \(N\) European options (e.g.\ puts) at time \(t=0\).
+    The option prices and implied volatility surface are taken from market data and
+    modeled using the implied-volatility tools of B2 (\emph{Aspects of Volatility} and
+    \emph{Implied Volatility}). Let \(C_0(N)\) denote the total cost of the static
+    option position at inception, which is incorporated into the initial portfolio
+    value \(V_0^\delta\).
+
+
+    \section{Risk Measures and Objective}
+
+    The course notes (B1, Section~12) introduce several risk measures for the hedging
+    error, such as MSE, SMSE, Value-at-Risk (VaR), and Conditional Value-at-Risk
+    (CVaR). We adapt these to a pension fund context, focusing on:
+    \begin{itemize}
+        \item the Sharpe ratio of the hedged P\&L as a risk-adjusted performance measure;
+        \item the CVaR of the hedged P\&L as a tail-risk constraint.
+    \end{itemize}
+
+    Let \(\{\Phedged{}^{(m)}\}_{m=1}^M\) denote a Monte Carlo sample of
+    terminal hedged P\&Ls obtained from the market simulator (Section~\ref{sec:simulator}).
+    Define the empirical mean and standard deviation
+    \begin{equation}
+        \hat{\mu}
+        \;=\; \frac{1}{M} \sum_{m=1}^M \Phedged{}^{(m)},
+        \qquad
+        \hat{\sigma}
+        \;=\;
+        \sqrt{\frac{1}{M} \sum_{m=1}^M \big(\Phedged{}^{(m)} - \hat{\mu}\big)^2}.
+    \end{equation}
+    The empirical Sharpe ratio of the hedged portfolio is
+    \begin{equation}
+        \widehat{\text{Sharpe}}
+        \;=\; \frac{\hat{\mu} - r_f}{\hat{\sigma}},
+    \end{equation}
+    where \(r_f\) is an appropriate benchmark risk-free rate over the horizon.
+
+    The CVaR at level \(\alpha \in (0,1)\) is defined in the spirit of the notes
+    (B1, Section~12) by first computing the empirical VaR:
+    \begin{equation}
+        \widehat{\VaR}_\alpha
+        \;=\; \inf \left\{ c \in \R :
+        \frac{1}{M}\sum_{m=1}^M
+        \mathbf{1}_{\{\Phedged{}^{(m)} \le c\}} \ge \alpha
+        \right\},
+    \end{equation}
+    and then the empirical CVaR:
+    \begin{equation}
+        \widehat{\CVaR}_\alpha
+        \;=\;
+        \frac{
+            \sum_{m=1}^M \Phedged{}^{(m)}\,
+            \mathbf{1}_{\{\Phedged{}^{(m)} \le \widehat{\VaR}_\alpha\}}
+        }{
+            \sum_{m=1}^M
+            \mathbf{1}_{\{\Phedged{}^{(m)} \le \widehat{\VaR}_\alpha\}}
+        }.
+    \end{equation}
+
+    For a pension fund, we consider the following \emph{constrained} optimization
+    problem:
+    \begin{equation}
+        \label{eq:main-constraint}
+        \begin{aligned}
+            \max_{N,\,\delta}\quad &
+            \widehat{\text{Sharpe}}\big(\Phedged\big) \\[0.25em]
+            \text{s.t.}\quad
+            & \widehat{\CVaR}_\alpha\big(\Phedged\big) \;\le\; B, \\
+            & C_0(N) \;\le\; \text{Budget},
+        \end{aligned}
+    \end{equation}
+    where \(B\) is a prescribed tail-risk budget and \(\text{Budget}\) is the
+    maximum cost allowed for the static option hedge.
+
+
+    \section{Market Simulator}
+    \label{sec:simulator}
+
+    To evaluate the distribution of \(\Phedged\) and thus the Sharpe and
+    CVaR, we use a market simulator consistent with the discrete-time return model
+    of B1, Section~6. The simulator may incorporate:
+    \begin{itemize}
+        \item stochastic volatility and realized-volatility measures as described in
+        B2 (\emph{Aspects of Volatility});
+        \item linear and non-linear state-space models with Kalman and particle filters
+        (B4 and B5) for latent volatility or factors;
+        \item regime-switching dynamics as in B6, where the parameters of the return
+        process depend on an unobserved Markov chain.
+    \end{itemize}
+
+    Given calibrated parameters under \(\mathbb{P}\), the simulator produces
+    \(M\) independent paths
+    \[
+        \big\{S_t^{(m)}, r_t^{(m)}, q_t^{(m)}\big\}_{t=0,\ldots,T},
+        \qquad m = 1,\ldots,M,
+    \]
+    on which the hedging strategy is evaluated.
+
+
+    \section{Neural Network Parameterization of the Hedge}
+
+    We parameterize the dynamic hedging strategy \(\{\delta_t\}_{t=0,\ldots,T-1}\)
+    using a two-layer feed-forward neural network as in B3
+    (\emph{Neural Networks}, Sections~4 and~5). At each time \(t\), we construct a
+    state (feature) vector
+    \begin{equation}
+        X_t
+        \;=\;
+        \big(
+        S_t,\ \text{realized volatility},\ \text{implied volatility},\
+        \text{time to maturity},\ r_t,\ q_t,\ \text{moneyness},\
+        \text{regime probabilities},\ldots
+        \big)^\top
+        \in \R^d,
+    \end{equation}
+    using quantities derived from the market simulator and the volatility / regime
+    models of B2, B4, B5, and B6.
+
+    The two-layer neural network is defined by
+    \begin{align}
+        H_t          &= h\!\left(W_1 X_t + b_1\right), \\
+        \hat{\delta}_t &= W_2 H_t + b_2,
+    \end{align}
+    where:
+    \begin{itemize}
+        \item \(W_1 \in \R^{k \times d}\), \(b_1 \in \R^k\) define the hidden layer;
+        \item \(W_2 \in \R^{1 \times k}\), \(b_2 \in \R\) define the output layer;
+        \item \(h(\cdot)\) is a non-linear activation function (e.g.\ ReLU, \(\tanh\));
+        \item \(\hat{\delta}_t\) is the NN-based approximation to the optimal hedge
+        position over the interval \((t,t+1]\).
+    \end{itemize}
+    We denote collectively by \(\theta = (W_1, b_1, W_2, b_2)\) the parameters of
+    the network. The static option size \(N\) can either be fixed exogenously or
+    parameterized as a second output of the same network at \(t=0\).
+
+
+    \section{Portfolio Roll-Out and Training}
+
+    For a given parameter vector \(\theta\) and static option position \(N\), and for
+    each simulated path \(m\), the portfolio is evolved as follows:
+    \begin{enumerate}
+        \item Initialize \(\varphi_0^{(m)}\), \(\delta_0^{(m)}\), and the static option
+        position \(N\) at time \(0\). The initial value \(V_0^{\delta,(m)}\) incorporates
+        the cost \(C_0(N)\).
+        \item For each \(t = 0,\ldots,T-1\):
+        \begin{enumerate}
+            \item Form the state vector \(X_t^{(m)}\) from the simulated path.
+            \item Compute the new hedge position
+            \(\hat{\delta}_{t+1}^{(m)} = f_\theta\!\left(X_t^{(m)}\right)\).
+            \item Apply the self-financing condition with transaction costs:
+            \begin{equation}
+                \varphi_{t+1}^{(m)} + \hat{\delta}_{t+1}^{(m)} S_t^{(m)}
+                \;=\; V_t^{\delta,(m)}
+                - \kappa S_t^{(m)}
+                \left|\hat{\delta}_{t+1}^{(m)} - \delta_t^{(m)}\right|.
+            \end{equation}
+            \item Update the portfolio value:
+            \begin{equation}
+                V_{t+1}^{\delta,(m)} \;=\;
+                \varphi_{t+1}^{(m)} e^{r_{t+1}^{(m)} \Delta}
+                + \hat{\delta}_{t+1}^{(m)} S_{t+1}^{(m)} e^{q_{t+1}^{(m)} \Delta}.
+            \end{equation}
+            \item Set \(\delta_{t+1}^{(m)} \gets \hat{\delta}_{t+1}^{(m)}\).
+        \end{enumerate}
+        \item At maturity \(T\), compute the hedged P\&L
+        \begin{equation}
+            \Phedged{}^{(m)} \;=\;
+            V_T^{\delta,(m)} - \Psi\big(S_T^{(m)}\big).
+        \end{equation}
+    \end{enumerate}
+
+    Aggregating over all paths \(m = 1,\ldots,M\) yields an empirical distribution of
+    \(\Phedged\), from which we compute \(\widehat{\text{Sharpe}}\) and
+    \(\widehat{\CVaR}_\alpha\). The neural network parameters \(\theta\) (and,
+    optionally, \(N\)) are then optimized to solve the constrained problem
+    \eqref{eq:main-constraint}.
+
+
+    \section{Optimization Procedure}
+
+    Following B3 (Sections~10--14), we treat \(\theta\) as the parameter vector of
+    a differentiable model and use gradient-based methods to optimize the constrained
+    objective. A practical approach is to convert the constraint
+    \(\widehat{\CVaR}_\alpha \le B\) into a penalty or barrier term during
+    training, while still reporting and enforcing the constraint at the evaluation
+    stage. Gradient descent or stochastic gradient descent (SGD) with backpropagation
+    (B3, Sections~12--14) is used to update \(\theta\) based on the simulated paths,
+    the portfolio roll-out, and the resulting Sharpe and CVaR metrics.
+
+    The final trained network \(f_\theta\) provides a mapping from observed market
+    states to hedge positions, implementing a data-driven hedging policy that is
+    designed to maximize the Sharpe ratio of the hedged S\&P exposure subject to an
+    explicit CVaR risk budget, in line with the hedging and risk-measure framework
+    developed in the course notes (B1--B6).
+
+\end{document}
