@@ -37,7 +37,7 @@ This is the 4-step process of how a network takes an input $X$ and produces a fi
 
 The choices for $h$ (hidden) and $g$ (output) are critical and depend on your task.
 
-### 🧠 Hidden Layer Function ($h$)
+### Hidden Layer Function ($h$)
 
 * **Job:** To introduce non-linearity *inside* the network.
 * **Old (Avoid):** Sigmoid or Tanh. They suffer from the **vanishing gradient problem**, which stops the network from
@@ -47,7 +47,7 @@ The choices for $h$ (hidden) and $g$ (output) are critical and depend on your ta
 * **Why ReLU?** It's computationally fast and **does not** have a vanishing gradient for positive values, allowing
   gradients to flow and the network to learn.
 
-### 🎯 Output Layer Function ($g$)
+### Output Layer Function ($g$)
 
 * **Job:** To format the final answer for your specific problem.
 * **For Regression:** Use the **Identity** function ($g(x) = x$). The final output is just the raw activation $a^{(2)}$.

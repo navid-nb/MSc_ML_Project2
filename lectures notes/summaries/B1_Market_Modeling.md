@@ -91,8 +91,8 @@ This is the most important concept in the notes.
     * **Jumps ($J_{t+1}$):** Captures **fat tails (kurtosis)** and **skewness** (crashes) seen in real markets.
 
 * **The Convexity Correction (Crucial Formula):**
-    * You *cannot* just exponentiate the
-      log-drift. $\mathbb{E}[S_{t+1}] \neq S_t \cdot e^{\mathbb{E}[\text{log-return}]}$.
+    * You *cannot* just exponentiate the log-drift (Jensen inequality):
+      $\mathbb{E}[S_{t+1}] \neq S_t \cdot e^{\mathbb{E}[\text{log-return}]}$.
     * The expected simple return ($\mu^P$) is the log-drift ($\alpha^P$) **plus** a correction term for volatility and
       jumps.
     * Example (simple, no jumps): $\alpha^P = \mu^P - \frac{1}{2}V$
@@ -110,12 +110,13 @@ This is how all the pieces fit together.
 2. $\Pi_1$ and $\Pi_2$ are probabilities calculated in the $\mathbb{Q}$ (risk-neutral) world:
     * **$\Pi_2$:** The risk-neutral probability of the option finishing **in-the-money**. (This is $N(d_2)$ in
       Black-Scholes).
-    * **$\Pi_1$:** The "stock-numeraire" probability. (This is $N(d_1)$ in Black-Scholes).
+    * **$\Pi_1$:** The risk-neutral probability of the option expiring in-the-money, but under a special measure known
+      as the **Stock Numeraire Measure ($\tilde{\mathbb{Q}}$ or $\mathbb{Q}^S$)**. (This is $N(d_1)$ in Black-Scholes).
 
 3. **The "Quiz" Trick:** We find these probabilities by inverting the **risk-neutral Characteristic Function (CF)**. The
    formulas are nearly identical:
-    * To get $\Pi_2$, we use the CF evaluated at `(i\xi)`.
-    * To get $\Pi_1$, we use the CF evaluated at `(i\xi + 1)`.
+    * To get $\Pi_2$, we use the CF evaluated at $(i\xi)$.
+    * To get $\Pi_1$, we use the CF evaluated at $(i\xi + 1)$.
     * That `+1` shift is the only difference and is the key to the calculation.
 
 * **Affine Models (e.g., Heston):** A "shortcut" class of models where the log-CF is a simple linear

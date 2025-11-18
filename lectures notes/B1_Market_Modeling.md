@@ -709,8 +709,8 @@ $$\Pi_{1,t,T} = \frac{1}{2} + \frac{1}{\pi}\int_0^{\infty} \text{Re}\left[\frac{
 To price any option, we only need one thing: the conditional **risk-neutral MGF** of the excess
 returns ($M^Q_{\tilde{R}_{t,T}|\mathcal{F}_t}(\cdot)$), which our SVJ model provides.
 
-The *only* difference between the $\Pi_1$ and $\Pi_2$ formulas is that $\Pi_1$ evaluates the MGF at `(i\xi + 1)`
-while $\Pi_2$ evaluates it at `(i\xi)`. This `+1` shift is the mathematical result of changing the numeraire (measure)
+The *only* difference between the $\Pi_1$ and $\Pi_2$ formulas is that $\Pi_1$ evaluates the MGF at $(i\xi + 1)$
+while $\Pi_2$ evaluates it at $(i\xi)$. This `+1` shift is the mathematical result of changing the numeraire (measure)
 for the $\Pi_1$ calculation.
 
 ---
