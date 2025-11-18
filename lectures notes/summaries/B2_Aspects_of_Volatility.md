@@ -43,7 +43,7 @@ We can't see the theoretical $QV$, so we *estimate* it from high-frequency (intr
 
 ## 4. The "Money" Formula: Finding Jumps
 
-By combining RV and BV, we can isolate the jump component. This is a guaranteed quiz topic.
+By combining RV and BV, we can isolate the jump component.
 
 * Since **RV** estimates (Continuous + Jumps)
 * And **BV** estimates (Continuous only)
@@ -91,7 +91,7 @@ the risk-neutral $\mathbb{Q}$-world).
 
 ---
 
-## 7. Volatility Quiz "Cheat Sheet"
+## 7. Volatility "Cheat Sheet"
 
 | Measure                 | What It Is                        | $\mathbb{P}$ vs. $\mathbb{Q}$?  | Backward or Forward? | Captures Jumps?                    |
 |:------------------------|:----------------------------------|:--------------------------------|:---------------------|:-----------------------------------|

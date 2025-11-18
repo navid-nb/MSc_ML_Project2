@@ -113,7 +113,7 @@ This is how all the pieces fit together.
     * **$\Pi_1$:** The risk-neutral probability of the option expiring in-the-money, but under a special measure known
       as the **Stock Numeraire Measure ($\tilde{\mathbb{Q}}$ or $\mathbb{Q}^S$)**. (This is $N(d_1)$ in Black-Scholes).
 
-3. **The "Quiz" Trick:** We find these probabilities by inverting the **risk-neutral Characteristic Function (CF)**. The
+3. We find these probabilities by inverting the **risk-neutral Characteristic Function (CF)**. The
    formulas are nearly identical:
     * To get $\Pi_2$, we use the CF evaluated at $(i\xi)$.
     * To get $\Pi_1$, we use the CF evaluated at $(i\xi + 1)$.
