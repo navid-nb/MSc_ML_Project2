@@ -1,8 +1,8 @@
--- TAQ 5-minute candles for SPY (Aggregated per day)
+-- TAQ 1-minute candles for SPY (Aggregated per day)
 
 SELECT
     '{date}'::date AS date,
-    (EXTRACT(HOUR FROM time_m)::int * 60 + EXTRACT(MINUTE FROM time_m)::int) / 5 * 5 AS minute_of_day,
+    EXTRACT(HOUR FROM time_m)::int * 60 + EXTRACT(MINUTE FROM time_m)::int AS minute_of_day,
     (ARRAY_AGG(price ORDER BY time_m ASC))[1] AS open,
     MAX(price) AS high,
     MIN(price) AS low,
@@ -19,4 +19,3 @@ WHERE
     AND tr_corr = '00'
     AND (ex = 'N' OR ex = 'T' OR ex = 'Q' OR ex = 'A')
 GROUP BY 1, 2
-ORDER BY 2 ASC;

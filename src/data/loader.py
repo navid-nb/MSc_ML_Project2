@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Generator
 
 import pandas as pd
 import pandas_market_calendars as mcal
@@ -45,86 +45,99 @@ class OptionMetricsLoader:
         with open(path, "r") as f:
             return f.read()
 
-    def _execute(self, query: str, name: str, date_cols: list[str]) -> pd.DataFrame:
+    def _execute(
+        self, query: str, name: str, date_cols: list[str] | None = None
+    ) -> pd.DataFrame:
         self._print_expected_rows(query, name)
         return pd.read_sql(sql=text(query), con=self.db.engine, parse_dates=date_cols)
 
     def _print_expected_rows(self, query: str, name: str) -> None:
+        if not self.db:
+            return
         print(f"Calculating expected row count for {name}...")
+        # Wraps the query to count rows. For TAQ unions, this triggers
+        # the aggregation scan for the whole year but avoids transferring data.
         count_query = f"SELECT COUNT(*) FROM ({query}) AS count_wrapper"
-        count_df = pd.read_sql(sql=text(count_query), con=self.db.engine)
-        count = count_df.iloc[0, 0]
-        print(f"..Expecting {count:,} rows for {name}")
+        try:
+            count_df = pd.read_sql(sql=text(count_query), con=self.db.engine)
+            count = count_df.iloc[0, 0]
+            print(f"..Expecting {count:,} rows for {name}")
+        except Exception as e:
+            print(f"Warning: Could not pre-calculate row count. {e}")
 
-    def _build_union_query(
-        self, template: str, table_key: str, start: str, end: str, **params
-    ) -> str:
-        base = self.YEARLY_TABLES[table_key]
-        s_year, e_year = pd.to_datetime(start).year, pd.to_datetime(end).year
-        years = [y for y in range(1996, 2024) if s_year <= y <= e_year]
-
-        if not years:
-            raise ValueError(f"No data available for range {start} to {end}")
-
-        queries = [
-            f"({template.format(table_name=f'optionm.{base}{y}', **params)})"
-            for y in years
-        ]
-        return f"SELECT * FROM ({' UNION ALL '.join(queries)}) AS combined"
-
-    def load_table(self, config: dict[str, Any], **params) -> pd.DataFrame:
-        """Generic loader for standard SQL queries."""
-        sql = self._load_template(config["sql_file"])
+    def load_table(
+        self, config: dict[str, Any], **params
+    ) -> Generator[tuple[str, pd.DataFrame], None, None]:
+        """Yields (suffix, DataFrame) tuples. Splits yearly tables by year."""
+        sql_template = self._load_template(config["sql_file"])
         date_cols = config.get("date_cols")
         name = config["name"]
 
-        print(f"Preparing query for {name}...")
-
         if "yearly_key" in config:
-            query = self._build_union_query(
-                sql,
-                config["yearly_key"],
-                params["start_date"],
-                params["end_date"],
-                **params,
-            )
+            base_table = self.YEARLY_TABLES[config["yearly_key"]]
+            s_year = pd.to_datetime(params["start_date"]).year
+            e_year = pd.to_datetime(params["end_date"]).year
+            years = [y for y in range(1996, 2025) if s_year <= y <= e_year]
+
+            if not years:
+                raise ValueError(f"No data available for range {s_year}-{e_year}")
+
+            print(f"Loading {name} in {len(years)} yearly chunks...")
+
+            for year in years:
+                table_name = f"optionm.{base_table}{year}"
+                query = sql_template.format(table_name=table_name, **params)
+                chunk_name = f"{name}_{year}"
+
+                df = self._execute(query, chunk_name, date_cols)
+                yield str(year), df
+
         else:
-            query = sql.format(**params)
+            print(f"Loading {name} (single query)...")
+            query = sql_template.format(**params)
+            df = self._execute(query, name, date_cols)
+            yield "all", df
 
-        print(f"Executing load for {name}...")
-        df = self._execute(query=query, name=name, date_cols=date_cols)
-        print(f"Loaded {len(df)} rows for {name}")
-        return df
-
-    def load_taq(self, ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
-        """Specialized loader for TAQ millisecond data."""
+    def load_taq(
+        self, ticker: str, start_date: str, end_date: str
+    ) -> Generator[tuple[str, pd.DataFrame], None, None]:
+        """Loads TAQ data, aggregates to 1-min candles, yields by Year."""
         print(f"Loading TAQ 1-min candles for {ticker}...")
         nyse = mcal.get_calendar("NYSE")
-        days = nyse.valid_days(start_date=start_date, end_date=end_date)
+        all_days = nyse.valid_days(start_date=start_date, end_date=end_date)
+        days_by_year = pd.Series(all_days).groupby(all_days.year)  # noqa
         template = self._load_template("taq_1min_spy.sql")
 
-        queries = []
-        for d in days:
-            t_name = f"taqmsec.ctm_{d.strftime('%Y%m%d')}"
-            queries.append(
-                template.format(
-                    table_name=t_name, date=d.strftime("%Y-%m-%d"), ticker=ticker
+        for year, days_in_year in days_by_year:
+            print(f"Preparing TAQ query for {year} ({len(days_in_year)} days)...")
+
+            daily_queries = []
+            for d in days_in_year:
+                t_name = f"taqmsec.ctm_{d.strftime('%Y%m%d')}"
+                daily_queries.append(
+                    template.format(
+                        table_name=t_name, date=d.strftime("%Y-%m-%d"), ticker=ticker
+                    )
                 )
+
+            if not daily_queries:
+                print(f"No valid queries generated for {year}")
+                continue
+
+            full_query = " UNION ALL ".join(daily_queries)
+            full_query = f"SELECT * FROM ({full_query}) AS yearly_data ORDER BY date ASC, minute_of_day ASC"
+
+            df = self._execute(full_query, name=f"TAQ_{ticker}_{year}")
+            df["datetime"] = pd.to_datetime(df["date"]) + pd.to_timedelta(
+                df["minute_of_day"], unit="m"
             )
-
-        if not queries:
-            return pd.DataFrame()
-
-        final_query = f"""
-            WITH all_trades AS ({' UNION ALL '.join(queries)})
-            SELECT date, minute_of_day, MIN(time_m) as first, (ARRAY_AGG(price ORDER BY time_m))[1] as open,
-                   MAX(price) as high, MIN(price) as low, (ARRAY_AGG(price ORDER BY time_m DESC))[1] as close,
-                   SUM(size) as volume, COUNT(*) as trades
-            FROM all_trades GROUP BY date, minute_of_day ORDER BY date, minute_of_day
-        """
-
-        df = self._execute(query=final_query, name=f"TAQ_{ticker}", date_cols=["date"])
-        df["datetime"] = pd.to_datetime(df["date"]) + pd.to_timedelta(
-            df["minute_of_day"], unit="m"
-        )
-        return df[["datetime", "open", "high", "low", "close", "volume", "trades"]]
+            cols = [
+                "datetime",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "trades",
+            ]
+            yield str(year), df[cols]
