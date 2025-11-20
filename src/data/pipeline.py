@@ -110,7 +110,7 @@ if __name__ == "__main__":
     TICKER = "SPY"
     START_DATE = "2010-01-01"
     END_DATE = "2024-12-31"
-    MODE = "new"
+    MODE = "new"  # options: "new", "last"
 
     configs = [
         {"name": "vix", "sql_file": "cboe_cboe.sql", "date_cols": ["date"]},

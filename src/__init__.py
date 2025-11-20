@@ -3,13 +3,16 @@ import pathlib
 
 def get_project_root():
     """
-    Finds the project root directory by searching for a key file.
+    Finds the project root directory by searching for a list of file keys.
     """
     current_dir = pathlib.Path(__file__).resolve().parent
 
-    # Walk up the tree until requirements.txt is found
     for parent in current_dir.parents:
-        if (parent / "requirements.txt").exists():
+        if (
+            (parent / "requirements.txt").exists()
+            and (parent / "README.md").exists()
+            and (parent / "main.ipynb").exists()
+        ):
             return parent
 
     return current_dir
