@@ -199,6 +199,11 @@ class Coverage:
             )
         print(pd.DataFrame(stats))
 
+        self._print_header("COLUMN DETAILS")
+        for name, df in data.items():
+            print(f"\n{name.upper()}:")
+            print(df.dtypes)
+
 
 if __name__ == "__main__":
     raw_data = DataPipeline().run(
