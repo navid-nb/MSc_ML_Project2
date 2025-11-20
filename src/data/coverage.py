@@ -208,4 +208,4 @@ if __name__ == "__main__":
         mode="last",
     )
 
-    Coverage().run(raw_data)
+    _ = Coverage().run(raw_data)
