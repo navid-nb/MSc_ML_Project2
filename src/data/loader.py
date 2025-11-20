@@ -55,8 +55,6 @@ class OptionMetricsLoader:
         if not self.db:
             return
         print(f"Calculating expected row count for {name}...")
-        # Wraps the query to count rows. For TAQ unions, this triggers
-        # the aggregation scan for the whole year but avoids transferring data.
         count_query = f"SELECT COUNT(*) FROM ({query}) AS count_wrapper"
         try:
             count_df = pd.read_sql(sql=text(count_query), con=self.db.engine)

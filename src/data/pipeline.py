@@ -60,7 +60,6 @@ class DataPipeline:
     def _read_dataset(path: Path) -> pd.DataFrame:
         if not path.exists():
             raise FileNotFoundError(f"{path} does not exist")
-        # Reads directory of parquet files automatically
         return pd.read_parquet(path)
 
     def run(
@@ -129,15 +128,7 @@ class DataPipeline:
                 else:
                     results[name] = pd.DataFrame()
 
-        self._save_metadata(folder, parameters, results)
         return results
-
-    @staticmethod
-    def _save_metadata(folder: Path, parameters: dict, data: dict):
-        with open(folder / "metadata.txt", "w") as f:
-            f.write(f"Run Date: {datetime.now()}\nParams: {parameters}\n\nDatasets:\n")
-            for k, v in data.items():
-                f.write(f"{k}: {len(v)} rows\n")
 
 
 if __name__ == "__main__":
