@@ -14,6 +14,7 @@ def train_deep_agent(
     price_history: pd.DataFrame,
     regime_stats: pd.DataFrame,
     total_timesteps: int = 100_000,
+    strike_moneyness: float = 0.95,
 ):
     print(f"\n{'='*60}\nINITIALIZING DEEP HEDGING AGENT (PPO)\n{'='*60}")
 
@@ -21,10 +22,14 @@ def train_deep_agent(
     generator = DeepHedgeDataset(regime_df, price_history, regime_stats)
 
     print("Generating Training Episodes...")
-    train_data = generator.generate(n_episodes=10000, days=21, strike_moneyness=0.95)
+    train_data = generator.generate(
+        n_episodes=10000, days=21, strike_moneyness=strike_moneyness
+    )
 
     print("Generating Validation Episodes...")
-    val_data = generator.generate(n_episodes=2000, days=21, strike_moneyness=0.95)
+    val_data = generator.generate(
+        n_episodes=2000, days=21, strike_moneyness=strike_moneyness
+    )
 
     # 2. Create Environments
     def make_train_env():
