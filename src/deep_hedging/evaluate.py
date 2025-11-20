@@ -17,19 +17,19 @@ def evaluate_agent(
 ):
     print(f"\n{'='*60}\nEVALUATING: DEEP AGENT VS BENCHMARKS\n{'='*60}")
 
-    # 1. Load Model
+    # 1. load model
     model = PPO.load(model_path)
 
-    # 2. Generate Test Data
+    # 2. generate test data
     print(f"Generating Test Episodes (Strike={static_strike_moneyness:.2f})...")
     generator = DeepHedgeDataset(regime_df, price_history, regime_stats)
 
-    # Use the specific strike from the Convex Opt results
+    # use the specific strike from the convex opt results
     test_data = generator.generate(
         n_episodes=n_test_episodes, days=21, strike_moneyness=static_strike_moneyness
     )
 
-    # 3. Simulation Loop
+    # 3. simulation loop
     unhedged_pnl = []
     static_pnl = []
     deep_pnl = []
@@ -47,7 +47,7 @@ def evaluate_agent(
         P_0 = episode[0, 1]
         P_T = episode[-1, 1]
 
-        # Use the optimal weight found in Convex Optimization
+        # use the optimal weight found in Convex Optimization
         hedge_ratio_static = (static_weight * S_0) / P_0
         static_val = (S_T - S_0) + hedge_ratio_static * (P_T - P_0)
         static_pnl.append(static_val)
@@ -58,14 +58,14 @@ def evaluate_agent(
         cost_bps = 0.01
         turnover = 0.0
 
-        # Initial Observation
+        # initial observation
         obs = _get_obs(episode, 0, hedge_ratio, static_strike_moneyness)
 
         for t in range(len(episode) - 1):
             action, _ = model.predict(obs, deterministic=True)
             delta_h = action[0]
 
-            # Trading Physics
+            # trading physics
             current_P = episode[t, 1]
             trade_val = abs(delta_h) * current_P
             cost = trade_val * cost_bps
@@ -74,10 +74,10 @@ def evaluate_agent(
             hedge_ratio += delta_h
             turnover += abs(delta_h)
 
-            # Next Observation
+            # next observation
             obs = _get_obs(episode, t + 1, hedge_ratio, static_strike_moneyness)
 
-        # Settlement
+        # settlement
         final_P = episode[-1, 1]
         cash += hedge_ratio * final_P
 
@@ -85,7 +85,7 @@ def evaluate_agent(
         deep_pnl.append(deep_val)
         deep_turnover.append(turnover)
 
-    # 4. Metrics
+    # 4. metrics
     results = pd.DataFrame(
         {"Unhedged": unhedged_pnl, "Static": static_pnl, "Deep_Agent": deep_pnl}
     )
@@ -94,12 +94,11 @@ def evaluate_agent(
     summary = results.describe().T
     summary["CVaR_95"] = results.apply(lambda x: np.percentile(x, 5))
 
-    # Reorder columns for readability
     print(summary[["mean", "std", "CVaR_95", "min", "max"]])
 
     print(f"\nAvg Deep Agent Turnover: {np.mean(deep_turnover):.4f} units")
 
-    # 5. Visualization
+    # 5. visualization
     plot_pnl_distribution(results, static_strike_moneyness)
 
 

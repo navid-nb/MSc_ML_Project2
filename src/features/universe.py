@@ -20,7 +20,7 @@ class UniverseSelector:
     def run(self, data: dict[str, pd.DataFrame]) -> pd.DataFrame:
         print(f"\n{'=' * 60}\nCONSTRUCTING UNIVERSE\n{'=' * 60}")
 
-        # 1. Extract required tables
+        # 1. extract required tables
         options = data["opprcd"].copy()
         spots = (
             data["secprd"][["date", "close"]]
@@ -30,27 +30,27 @@ class UniverseSelector:
         rates = data["zerocd"].copy()
         forwards = data["fwdprd"].copy()
 
-        # 2. Merge Spot Prices
+        # 2. merge spot prices
         print("Merging spot prices...")
         df = pd.merge(options, spots, on="date", how="inner")
 
-        # 3. Basic Hygiene Filters
+        # 3. basic hygiene filters
         df = self._apply_hard_filters(df)
 
-        # 4. Geometric Construction (OTM Split)
+        # 4. geometric construction (OTM Split)
         df = self._filter_otm_and_geometry(df)
 
         if df.empty:
             print("WARNING: Universe is empty after Geometric Filters. Stopping.")
             return df
 
-        # 5. Merge Forward Prices
+        # 5. merge forward prices
         df = self._merge_forwards(df, forwards)
 
-        # 6. Rate Interpolation
+        # 6. rate interpolation
         df = self._interpolate_rates(df, rates)
 
-        # 7. Final Calculations
+        # 7. final calculations
         df = self._calculate_financial_features(df)
 
         print(f"Final Universe: {len(df):,} rows")
@@ -77,17 +77,17 @@ class UniverseSelector:
         """Keeps only OTM options and valid maturities."""
         initial = len(df)
 
-        # Standard OptionMetrics Scaling Fix
+        # standard OptionMetrics scaling fix
         df["strike_price"] = df["strike_price"] / 1000.0
 
-        # Time to Maturity
+        # time to maturity
         df["days_to_maturity"] = (df["exdate"] - df["date"]).dt.days
         df["T"] = df["days_to_maturity"] / 365.0
 
-        # Filter: 7 days to 1 year
+        # filter: 7 days to 1 year
         mask_term = (df["days_to_maturity"] >= 7) & (df["days_to_maturity"] <= 365)
 
-        # Moneyness (K/S)
+        # moneyness (K/S)
         df["simple_moneyness"] = df["strike_price"] / df["spot_price"]
 
         # 0.7 to 1.3 is standard
@@ -95,7 +95,7 @@ class UniverseSelector:
             df["simple_moneyness"] <= 1.3
         )
 
-        # OTM Logic: Put (K < S), Call (K > S)
+        # OTM logic: Put (K < S), Call (K > S)
         mask_otm_put = (df["cp_flag"] == "P") & (df["strike_price"] < df["spot_price"])
         mask_otm_call = (df["cp_flag"] == "C") & (df["strike_price"] > df["spot_price"])
 
@@ -115,7 +115,6 @@ class UniverseSelector:
             columns={"expiration": "exdate", "forwardprice": "market_forward_price"}
         )
 
-        # Ensure types match for merge
         fwd_clean["date"] = pd.to_datetime(fwd_clean["date"])
         fwd_clean["exdate"] = pd.to_datetime(fwd_clean["exdate"])
         df["date"] = pd.to_datetime(df["date"])
@@ -136,7 +135,7 @@ class UniverseSelector:
         unique_dates = df["date"].unique()
         rates = rates.sort_values(["date", "days"])
 
-        # Pre-filter rates to only include relevant dates for speed
+        # pre-filter rates to only include relevant dates for speed
         rates = rates[rates["date"].isin(unique_dates)]
 
         for current_date in tqdm(unique_dates, desc="Yield Curves"):

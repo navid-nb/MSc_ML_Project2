@@ -8,10 +8,11 @@ class HestonSimulator:
     Includes a Kalman Filter to estimate 'True' Spot Variance from noisy Realized Volatility.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.regime_params = {}
 
-    def _kalman_filter_variance(self, observed_rv: np.ndarray) -> np.ndarray:
+    @staticmethod
+    def _kalman_filter_variance(observed_rv: np.ndarray) -> np.ndarray:
         """
         Applies a Linear Kalman Filter to estimate true spot variance v_t from noisy RV.
 
@@ -38,11 +39,11 @@ class HestonSimulator:
         R = 1e-4
 
         for t in range(1, n):
-            # 1. Predict Step (Random Walk Assumption)
+            # 1. predict step (Random Walk Assumption)
             v_pred = v_est[t - 1]
             P_pred = P[t - 1] + Q
 
-            # 2. Update Step
+            # 2. update step
             K = P_pred / (P_pred + R)  # Kalman Gain
             v_est[t] = v_pred + K * (y[t] - v_pred)
             P[t] = (1 - K) * P_pred
@@ -59,13 +60,13 @@ class HestonSimulator:
             f"\n{'=' * 60}\nCALIBRATING HESTON PARAMETERS (KALMAN FILTERED)\n{'=' * 60}"
         )
 
-        # 1. Prepare Returns
+        # 1. prepare returns
         px = price_history[["date", "close"]].copy()
         px["date"] = pd.to_datetime(px["date"])
         px = px.sort_values("date")
         px["log_ret"] = np.log(px["close"] / px["close"].shift(1))
 
-        # 2. Merge and Filter
+        # 2. merge and filter
         df = pd.merge(regime_df, px[["date", "log_ret"]], on="date", how="inner")
 
         # Apply Kalman Filter Globally (Preserves trend continuity across regimes)
@@ -77,19 +78,19 @@ class HestonSimulator:
         for regime in unique_regimes:
             subset = df[df["regime_desc"] == regime].copy()
 
-            # --- HESTON PARAMETERS ---
+            # heston parameters
 
-            # A. Theta (Long Run Variance)
+            # A. Theta (long run variance)
             # We use the filtered variance, which removes microstructure noise
             subset["variance"] = subset["true_vol"] ** 2
             theta = subset["variance"].mean()
 
-            # B. Xi (Vol of Vol)
+            # B. Xi (vol of vol)
             # Std dev of the variance process
             # We multiply by 2.0 as a heuristic for continuous time scaling
             xi = subset["variance"].std() * 2.0
 
-            # C. Rho (Correlation)
+            # C. Rho (correlation)
             # Correlation between Stock Returns and Variance Changes
             var_diff = subset["variance"].diff()
             rho = subset["log_ret"].corr(var_diff)
@@ -97,7 +98,7 @@ class HestonSimulator:
             if np.isnan(rho):
                 rho = -0.7
 
-            # D. Kappa (Mean Reversion)
+            # D. Kappa (mean reversion)
             # Fixed assumption
             kappa = 3.0
 
