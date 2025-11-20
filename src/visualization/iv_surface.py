@@ -4,7 +4,7 @@ import pandas as pd
 from sklearn.linear_model import BayesianRidge
 
 
-def plot_surface_fit(universe: pd.DataFrame, date_str: str):
+def plot_iv_surface_fit(universe: pd.DataFrame, date_str: str):
     """Visualizes the fitted IV surface vs Actuals for a specific date."""
 
     # filter for date

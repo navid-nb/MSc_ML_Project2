@@ -1,9 +1,9 @@
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from stable_baselines3 import PPO
 
 from src.deep_hedging.generator import DeepHedgeDataset
+from src.visualization.hedging import plot_pnl_distribution
 
 
 def evaluate_agent(
@@ -24,7 +24,7 @@ def evaluate_agent(
     print(f"Generating Test Episodes (Strike={static_strike_moneyness:.2f})...")
     generator = DeepHedgeDataset(regime_df, price_history, regime_stats)
 
-    # FIX: Use the specific strike from the Convex Opt results
+    # Use the specific strike from the Convex Opt results
     test_data = generator.generate(
         n_episodes=n_test_episodes, days=21, strike_moneyness=static_strike_moneyness
     )
@@ -59,7 +59,6 @@ def evaluate_agent(
         turnover = 0.0
 
         # Initial Observation
-        # FIX: Pass the correct strike moneyness to helper
         obs = _get_obs(episode, 0, hedge_ratio, static_strike_moneyness)
 
         for t in range(len(episode) - 1):
@@ -100,42 +99,8 @@ def evaluate_agent(
 
     print(f"\nAvg Deep Agent Turnover: {np.mean(deep_turnover):.4f} units")
 
-    # Visualization
-    plt.figure(figsize=(10, 6))
-    # Bins centered around 0
-    bins = np.linspace(min(results.min()), max(results.max()), 50)
-
-    plt.hist(
-        results["Unhedged"],
-        bins=bins,
-        alpha=0.4,
-        label="Unhedged",
-        color="gray",
-        density=True,
-    )
-    plt.hist(
-        results["Static"],
-        bins=bins,
-        alpha=0.4,
-        label="Static (Benchmark)",
-        color="blue",
-        density=True,
-    )
-    plt.hist(
-        results["Deep_Agent"],
-        bins=bins,
-        alpha=0.4,
-        label="Deep Agent (RL)",
-        color="red",
-        density=True,
-    )
-
-    plt.axvline(x=0, color="k", linestyle="--", alpha=0.5)
-    plt.title(f"PnL Distribution (Strike: {static_strike_moneyness:.0%})")
-    plt.xlabel("PnL ($)")
-    plt.ylabel("Density")
-    plt.legend()
-    plt.show()
+    # 5. Visualization
+    plot_pnl_distribution(results, static_strike_moneyness)
 
 
 def _get_obs(episode, t, h_ratio, strike_moneyness):
