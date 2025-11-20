@@ -1,128 +1,71 @@
 import pandas as pd
 
+from src.data.pipeline import DataPipeline
 
-def data_overview(data: pd.DataFrame) -> None:
-    """
-    Displays an overview of the datasets including number of rows, columns, and memory usage.
 
-    Parameters:
-    data (dict): A dictionary where keys are dataset names and values are pandas DataFrames.
-    """
-    print("=" * 70)
-    print("📊 DATASET OVERVIEW")
-    print("=" * 70)
+def print_header(title: str) -> None:
+    print(f"\n{'=' * 60}\n{title}\n{'=' * 60}")
 
-    overview_data = []
+
+def data_overview(data: dict[str, pd.DataFrame]) -> None:
+    """Prints basic stats and memory usage per dataset."""
+    print_header("DATASET OVERVIEW")
+    stats = []
     for name, df in data.items():
-        memory_mb = df.memory_usage(deep=True).sum() / (1024**2)
-        overview_data.append(
+        stats.append(
             {
                 "Dataset": name,
-                "Rows": f"{len(df):,}",
-                "Columns": len(df.columns),
-                "Memory (MB)": f"{memory_mb:.2f}",
+                "Rows": len(df),
+                "Cols": len(df.columns),
+                "MB": round(df.memory_usage(deep=True).sum() / (1024**2), 2),
             }
         )
+    print(pd.DataFrame(stats))
 
-    overview_df = pd.DataFrame(overview_data)
-    display(overview_df)
-
-    # Column details
-    print("\n" + "=" * 70)
-    print("📋 COLUMN DETAILS")
-    print("=" * 70)
+    print_header("COLUMN DETAILS")
     for name, df in data.items():
-        print(f"\n{name.upper()}:")
-        print(f"  {', '.join(df.columns.tolist())}")
+        print(f"{name}: {', '.join(df.columns)}")
 
 
-def missing_values_analysis(data: pd.DataFrame) -> None:
-    """
-    Analyzes and reports missing values in the datasets.
-
-    Parameters:
-    data (dict): A dictionary where keys are dataset names and values are pandas DataFrames.
-    """
-    print("=" * 70)
-    print("🔍 MISSING VALUES ANALYSIS")
-    print("=" * 70)
-
-    missing_summary = []
-
+def missing_values_analysis(data: dict[str, pd.DataFrame]) -> None:
+    """Reports columns with missing values."""
+    print_header("MISSING VALUES")
+    has_missing = False
     for name, df in data.items():
         missing = df.isnull().sum()
-        total_cells = len(df) * len(df.columns)
-        total_missing = missing.sum()
+        if missing.sum() > 0:
+            has_missing = True
+            print(f"\n{name}:")
+            print(missing[missing > 0])
 
-        if total_missing > 0:
-            print(f"\n⚠️  {name.upper()}:")
-            missing_pct = (missing / len(df) * 100).round(2)
-            for col in missing[missing > 0].index:
-                count = missing[col]
-                pct = missing_pct[col]
-                print(f"  {col:30s}: {count:>8,} rows ({pct:>6.2f}%)")
-                missing_summary.append(
-                    {"Dataset": name, "Column": col, "Missing": count, "Percent": pct}
-                )
-        else:
-            print(f"✓ {name:12s}: No missing values")
-
-    if missing_summary:
-        print("\n" + "=" * 70)
-        print("📊 MISSING VALUES SUMMARY")
-        print("=" * 70)
-        missing_df = pd.DataFrame(missing_summary)
-        display(missing_df)
-    else:
-        print("\n✅ No missing values in any dataset!")
+    if not has_missing:
+        print("No missing values found.")
 
 
-def date_range_coverage(data: pd.DataFrame, secprd: pd.DataFrame) -> None:
-    """
-    Analyzes and reports the date range coverage of datasets with a 'date' column.
-
-    Parameters:
-    data (dict): A dictionary where keys are dataset names and values are pandas DataFrames.
-    secprd (pd.DataFrame): The secprd DataFrame used as a reference for date gaps.
-    """
-    print("=" * 70)
-    print("📅 DATE RANGE COVERAGE")
-    print("=" * 70)
-
-    date_coverage = []
-
+def date_range_coverage(data: dict[str, pd.DataFrame]) -> None:
+    """Summarizes date ranges for datasets containing a 'date' column."""
+    print_header("DATE COVERAGE")
+    coverage = []
     for name, df in data.items():
         if "date" in df.columns:
-            min_date = df["date"].min()
-            max_date = df["date"].max()
-            unique_dates = df["date"].nunique()
-
-            print(f"\n{name.upper()}:")
-            print(f"  Start:        {min_date}")
-            print(f"  End:          {max_date}")
-            print(f"  Unique dates: {unique_dates:,}")
-
-            date_coverage.append(
+            coverage.append(
                 {
                     "Dataset": name,
-                    "Start": min_date,
-                    "End": max_date,
-                    "Unique Dates": unique_dates,
+                    "Start": df["date"].min(),
+                    "End": df["date"].max(),
+                    "Unique": df["date"].nunique(),
                 }
             )
+    print(pd.DataFrame(coverage))
 
-    print("\n" + "=" * 70)
-    date_df = pd.DataFrame(date_coverage)
-    display(date_df)
 
-    # Check for date gaps (using secprd as reference - should be continuous)
-    print("\n🔍 Checking for date gaps (using secprd)...")
-    secprd_dates = pd.to_datetime(secprd["date"]).sort_values()
-    date_range = pd.date_range(
-        start=secprd_dates.min(), end=secprd_dates.max(), freq="D"
+if __name__ == "__main__":
+    data = DataPipeline().run(
+        ticker="SPY",
+        start_date="2010-01-01",
+        end_date="2024-12-31",
+        mode="last",
     )
-    missing_dates = date_range.difference(secprd_dates)
-    if len(missing_dates) > 0:
-        print(f"⚠️  Found {len(missing_dates)} missing dates (likely weekends/holidays)")
-    else:
-        print("✓ No unexpected date gaps")
+    data_overview(data)
+    missing_values_analysis(data)
+    date_range_coverage(data)
