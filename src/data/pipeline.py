@@ -1,20 +1,46 @@
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 
 from src import get_project_root
 from src.data.loader import OptionMetricsLoader
 
+DEFAULT_DATASET_CONFIGS = [
+    {"name": "vix", "sql_file": "cboe_cboe.sql", "date_cols": ["date"]},
+    {
+        "name": "volsurf",
+        "sql_file": "optionm_vsurf.sql",
+        "yearly_key": "volsurf",
+        "date_cols": ["date"],
+    },
+    {"name": "secprd", "sql_file": "optionm_secprd.sql", "date_cols": ["date"]},
+    {"name": "opvold", "sql_file": "optionm_opvold.sql", "date_cols": ["date"]},
+    {"name": "zerocd", "sql_file": "optionm_zerocd.sql", "date_cols": ["date"]},
+    {
+        "name": "fwdprd",
+        "sql_file": "optionm_fwdprd.sql",
+        "yearly_key": "fwdprd",
+        "date_cols": ["date", "expiration"],
+    },
+    {
+        "name": "taq_1min",
+        "sql_file": "taq_1min_spy.sql",
+    },
+    {
+        "name": "opprcd",
+        "sql_file": "optionm_opprcd.sql",
+        "yearly_key": "opprcd",
+        "date_cols": ["date", "exdate"],
+    },
+]
+
 
 class DataPipeline:
     """Manages data persistence and retrieval."""
 
     RAW_DATA_DIR = get_project_root() / "data" / "raw"
-
-    def __init__(self):
-        self.RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
     def _get_latest_run(self) -> Path | None:
         runs = [
@@ -39,13 +65,19 @@ class DataPipeline:
 
     def run(
         self,
+        ticker: str,
+        start_date: str,
+        end_date: str,
         mode: str,
-        dataset_configs: list[dict],
-        params: dict[str, Any],
+        dataset_configs: list[dict] | None = None,
     ) -> dict[str, pd.DataFrame]:
         """Executes the loading pipeline based on mode."""
         assert mode in ["last", "new"]
 
+        if dataset_configs is None:
+            dataset_configs = DEFAULT_DATASET_CONFIGS
+
+        parameters = {"ticker": ticker, "start_date": start_date, "end_date": end_date}
         results = {}
 
         if mode == "last":
@@ -74,10 +106,12 @@ class DataPipeline:
                 # Determine generator source
                 if name == "taq_1min":
                     generator = loader.load_taq(
-                        params["ticker"], params["start_date"], params["end_date"]
+                        parameters["ticker"],
+                        parameters["start_date"],
+                        parameters["end_date"],
                     )
                 else:
-                    generator = loader.load_table(config, **params)
+                    generator = loader.load_table(config, **parameters)
 
                 # Iterate generator and save chunks
                 for suffix, df in generator:
@@ -95,7 +129,7 @@ class DataPipeline:
                 else:
                     results[name] = pd.DataFrame()
 
-        self._save_metadata(folder, params, results)
+        self._save_metadata(folder, parameters, results)
         return results
 
     @staticmethod
@@ -107,46 +141,11 @@ class DataPipeline:
 
 
 if __name__ == "__main__":
-    TICKER = "SPY"
-    START_DATE = "2010-01-01"
-    END_DATE = "2024-12-31"
-    MODE = "new"  # options: "new", "last"
+    DataPipeline().run(
+        ticker="SPY",
+        start_date="2010-01-01",
+        end_date="2024-12-31",
+        mode="last",  # options: "new", "last"
+    )
 
-    configs = [
-        {"name": "vix", "sql_file": "cboe_cboe.sql", "date_cols": ["date"]},
-        {
-            "name": "volsurf",
-            "sql_file": "optionm_vsurf.sql",
-            "yearly_key": "volsurf",
-            "date_cols": ["date"],
-        },
-        {"name": "secprd", "sql_file": "optionm_secprd.sql", "date_cols": ["date"]},
-        {"name": "opvold", "sql_file": "optionm_opvold.sql", "date_cols": ["date"]},
-        {"name": "zerocd", "sql_file": "optionm_zerocd.sql", "date_cols": ["date"]},
-        {
-            "name": "fwdprd",
-            "sql_file": "optionm_fwdprd.sql",
-            "yearly_key": "fwdprd",
-            "date_cols": ["date", "expiration"],
-        },
-        {
-            "name": "taq_1min",
-            "sql_file": "taq_1min_spy.sql",
-        },
-        {
-            "name": "opprcd",
-            "sql_file": "optionm_opprcd.sql",
-            "yearly_key": "opprcd",
-            "date_cols": ["date", "exdate"],
-        },
-    ]
-
-    params = {"ticker": TICKER, "start_date": START_DATE, "end_date": END_DATE}
-
-    try:
-        pipeline = DataPipeline()
-        pipeline.run(MODE, configs, params)
-        print("Pipeline completed successfully.")
-    except Exception as e:
-        print(f"Pipeline failed: {e}")
-        raise
+    print("Pipeline completed successfully.")
