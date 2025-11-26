@@ -230,7 +230,8 @@ class SurfaceGridSearch:
         self.results = []
         self.grid_config = self._generate_grid()
 
-    def _generate_grid(self) -> list[dict]:
+    @staticmethod
+    def _generate_grid() -> list[dict]:
         """Generates a combinatorial grid of hypotheses to test."""
         configs = []
 
