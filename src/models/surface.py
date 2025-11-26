@@ -1,97 +1,390 @@
+from typing import Any, Dict, cast
+
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import BayesianRidge
+from scipy.stats import norm
+from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin, clone
+from sklearn.linear_model import BayesianRidge, ElasticNet, LinearRegression, Ridge
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import SplineTransformer
 from tqdm import tqdm
 
 
-class SurfaceModeler:
-    """Fits the Goncalves & Guidolin 5-Factor Model with Bayesian Regularization."""
+class IVSurfaceFeature(BaseEstimator, TransformerMixin):
+    def fit(self, X, y=None):
+        return self
 
-    def run(self, universe: pd.DataFrame) -> pd.DataFrame:
-        print(f"\n{'=' * 60}\nMODELING IV SURFACE (BAYESIAN RIDGE)\n{'=' * 60}")
+    def transform(self, X):
+        raise NotImplementedError
 
-        # 1. prepare features
-        data = self._prepare_features(universe)
 
-        # 2. fit daily surfaces
-        betas = self._fit_daily_surfaces(data)
+class PolynomialFactors(IVSurfaceFeature):
+    def transform(self, df):
+        tau = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
+        F = df["market_forward_price"].values
+        K = df["strike_price"].values
+        M = np.log(K / F)
+        X = np.column_stack([M, M**2, tau, M * tau])
+        return np.nan_to_num(X)
 
-        # 3. validate
-        self._print_stats(betas)
 
-        return betas
+class ParametricGoncalvesFactors(IVSurfaceFeature):
+    def transform(self, df):
+        T_CONV, T_MAX = 0.25, 3.0
+        tau = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
+        F = df["market_forward_price"].values
+        K = df["strike_price"].values
+
+        M = np.log(F / K) / np.sqrt(tau)
+
+        X2 = np.exp(-np.sqrt(tau / T_CONV))
+        X3 = np.where(M >= 0, M, np.tanh(M))
+        term_log = np.log(tau / T_MAX)
+        X4 = (1 - np.exp(-(M**2))) * term_log
+        cubic = (3 * M) ** 3
+        X5 = np.where(M < 0, (1 - np.exp(cubic)) * term_log, 0.0)
+        return np.nan_to_num(np.column_stack([X2, X3, X4, X5]))
+
+
+class CubicSplineFactors(IVSurfaceFeature):
+    def __init__(self, n_knots=5):
+        self.n_knots = n_knots
+        self.spline_M = SplineTransformer(
+            n_knots=n_knots, degree=3, include_bias=False, sparse_output=False
+        )
+        self.spline_T = SplineTransformer(
+            n_knots=3, degree=2, include_bias=False, sparse_output=False
+        )
+
+    def fit(self, df, y=None):
+        tau_raw = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
+        F = df["market_forward_price"].values
+        K = df["strike_price"].values
+
+        M_raw = np.log(F / K) / np.sqrt(tau_raw)
+
+        self.spline_M.fit(M_raw.reshape(-1, 1))
+        self.spline_T.fit(tau_raw.reshape(-1, 1))
+        return self
+
+    def transform(self, df):
+        # 1. 1D Calculations first (Safe)
+        tau_raw = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
+        F = df["market_forward_price"].values
+        K = df["strike_price"].values
+
+        M_raw = np.log(F / K) / np.sqrt(tau_raw)
+
+        X_M = self.spline_M.transform(M_raw.reshape(-1, 1))
+        X_T = self.spline_T.transform(tau_raw.reshape(-1, 1))
+
+        interaction_3d = X_M[:, :, np.newaxis] * X_T[:, np.newaxis, :]
+        X_combined = interaction_3d.reshape(X_M.shape[0], -1)
+
+        return np.nan_to_num(X_combined)
+
+
+class RobustSolverWrapper(BaseEstimator, RegressorMixin):
+    def __init__(self, solver):
+        self.solver = solver
+
+    def fit(self, X, y, sample_weight=None):
+        self.solver.fit(X, y, sample_weight=sample_weight)
+        return self
+
+    def predict(self, X):
+        return self.solver.predict(X)
+
+
+class SolverFactory:
+    @staticmethod
+    def get_solver(name: str, params: Dict[str, Any]):
+        if name == "ols":
+            base = LinearRegression(fit_intercept=True)
+        elif name == "ridge":
+            base = Ridge(fit_intercept=True, **params)
+        elif name == "elastic":
+            base = ElasticNet(fit_intercept=True, **params)
+        elif name == "bayesian":
+            base = BayesianRidge(fit_intercept=True, **params)
+        else:
+            raise ValueError(f"Unknown solver: {name}")
+        return RobustSolverWrapper(base)
+
+
+def black_scholes_price(F, K, T, sigma, r, option_type="call"):
+    T = np.maximum(T, 1e-4)
+    sigma = np.maximum(sigma, 1e-4)
+    d1 = (np.log(F / K) + 0.5 * sigma**2 * T) / (sigma * np.sqrt(T))
+    d2 = d1 - sigma * np.sqrt(T)
+    disc = np.exp(-r * T)
+    if option_type == "call":
+        return disc * (F * norm.cdf(d1) - K * norm.cdf(d2))
+    else:
+        return disc * (K * norm.cdf(-d2) - F * norm.cdf(-d1))
+
+
+class SurfaceEvaluator:
+    @staticmethod
+    def evaluate(df_fit: pd.DataFrame) -> Dict[str, float]:
+        metrics = {}
+        error = df_fit["model_iv"] - df_fit["impl_volatility"]
+        metrics["rmse"] = np.sqrt(np.mean(error**2))
+        metrics["arb_butterfly"] = SurfaceEvaluator._check_butterfly_strict(df_fit)
+        metrics["arb_calendar"] = SurfaceEvaluator._check_calendar_strict(df_fit)
+        return metrics
 
     @staticmethod
-    def _prepare_features(df: pd.DataFrame) -> pd.DataFrame:
-        df = df.copy()
+    def _check_butterfly_strict(df: pd.DataFrame) -> float:
+        violations, total = 0, 0
 
-        # target: log implied volatility
-        df["log_iv"] = np.log(df["impl_volatility"])
+        if "risk_free_rate" not in df.columns:
+            df["risk_free_rate"] = 0.0
 
-        # features: polynomials
-        df["M"] = df["log_moneyness"]
-        df["M2"] = df["M"] ** 2
-        df["T"] = df["T"]
-        df["MT"] = df["M"] * df["T"]
+        for mat in df["days_to_maturity"].unique():
+            sub = df[df["days_to_maturity"] == mat].sort_values("strike_price")
+            if len(sub) < 5:
+                continue
 
-        # weights: inverse spread (capped for stability)
-        spread = df["best_offer"] - df["best_bid"]
-        spread = spread.replace(0, 0.01)
-        df["weight"] = 1.0 / spread
+            K = sub["strike_price"].values
+            r_val = sub["risk_free_rate"].values[0]
 
-        return df
+            prices = black_scholes_price(
+                sub["market_forward_price"].values[0],
+                K,
+                mat / 365.0,
+                sub["model_iv"].values,
+                r=r_val,
+                option_type="call",
+            )
+
+            dK = np.diff(K)
+            dC = np.diff(prices)
+            slope = np.divide(dC, dK, out=np.zeros_like(dC), where=dK != 0)
+            convexity = np.diff(slope)
+
+            violations += np.sum(convexity < -1e-6)
+            total += len(convexity)
+        return violations / total if total > 0 else 0
 
     @staticmethod
-    def _fit_daily_surfaces(df: pd.DataFrame) -> pd.DataFrame:
-        dates = df["date"].unique()
+    def _check_calendar_strict(df: pd.DataFrame) -> float:
+        violations, total = 0, 0
+        m_col = "M_std" if "M_std" in df.columns else "impl_volatility"
+
+        df["M_bin"] = pd.cut(df[m_col], bins=10, labels=False)
+
+        for b in df["M_bin"].unique():
+            sub = df[df["M_bin"] == b].sort_values("days_to_maturity")
+            if len(sub) < 2:
+                continue
+
+            var = (sub["model_iv"] ** 2) * (sub["days_to_maturity"] / 365.0)
+            diffs = np.diff(var)
+            violations += np.sum(diffs < -1e-4)
+            total += len(diffs)
+        return violations / total if total > 0 else 0
+
+
+class SurfaceGridSearch:
+    def __init__(self, universe_df: pd.DataFrame):
+        self.universe = universe_df
+        self.results = []
+        self.grid_config = [
+            {
+                "name": "Poly_Ridge",
+                "feature": PolynomialFactors(),
+                "solver": "ridge",
+                "params": {"alpha": 0.5},
+            },
+            {
+                "name": "Param_Elastic",
+                "feature": ParametricGoncalvesFactors(),
+                "solver": "elastic",
+                "params": {"alpha": 0.01, "l1_ratio": 0.5},
+            },
+            {
+                "name": "Spline_Ridge",
+                "feature": CubicSplineFactors(n_knots=5),
+                "solver": "ridge",
+                "params": {"alpha": 1.0},
+            },
+        ]
+
+    def run_tournament(self, n_test_dates=10) -> pd.DataFrame:
+        print(f"\n{'=' * 80}\nINITIALIZING TOURNAMENT\n{'=' * 80}")
+        all_dates = self.universe["date"].unique()
+        test_dates = np.random.choice(
+            all_dates, size=min(n_test_dates, len(all_dates)), replace=False
+        )
+        evaluator = SurfaceEvaluator()
+
+        for config in self.grid_config:
+            model_name = config["name"]
+            print(f"\n>> Candidate: {model_name}")
+            metrics_accum = []
+
+            for date in test_dates:
+                day_data = self.universe[self.universe["date"] == date].copy()
+                if len(day_data) < 10:
+                    continue
+
+                # 1D Safe Calculation for M_std
+                tau = np.maximum(day_data["days_to_maturity"].values / 365.0, 1e-4)
+                F = day_data["market_forward_price"].values
+                K = day_data["strike_price"].values
+                day_data["M_std"] = np.log(F / K) / np.sqrt(tau)
+
+                train_df, test_df = train_test_split(
+                    day_data, test_size=0.2, random_state=42
+                )
+                if len(train_df) < 5 or len(test_df) < 1:
+                    continue
+
+                # Clone to prevent state leakage
+                feature_engine = cast(TransformerMixin, clone(config["feature"]))
+
+                if hasattr(feature_engine, "fit"):
+                    feature_engine.fit(train_df)
+
+                X_train = feature_engine.transform(train_df)  # noqa
+                X_test = feature_engine.transform(test_df)  # noqa
+                y_train = train_df["impl_volatility"].values
+
+                w_train = 1.0 / np.maximum(
+                    (train_df["best_offer"] - train_df["best_bid"]).values, 0.01
+                )
+
+                solver = SolverFactory.get_solver(config["solver"], config["params"])
+                solver.fit(X_train, y_train, sample_weight=w_train)
+
+                test_df["model_iv"] = np.maximum(solver.predict(X_test), 1e-4)
+                metrics_accum.append(evaluator.evaluate(test_df))
+
+            if not metrics_accum:
+                print("   -> FAILED")
+                continue
+
+            avg_scores = pd.DataFrame(metrics_accum).mean().to_dict()
+            avg_scores["Model"] = model_name
+            self.results.append(avg_scores)
+            print(
+                f"   -> Success (Runs: {len(metrics_accum)}) | RMSE: {avg_scores['rmse']:.4f}"
+            )
+
+        return self._rank_results()
+
+    def _rank_results(self) -> pd.DataFrame:
+        df = pd.DataFrame(self.results).set_index("Model")
+        df["Score"] = (
+            1.0 * df["rmse"] + 5.0 * df["arb_butterfly"] + 2.0 * df["arb_calendar"]
+        )
+        return df.sort_values("Score", ascending=True)
+
+
+class OptimalSurfaceModeler:
+    def __init__(self, config: Dict):
+        self.config = config
+        self.model = SolverFactory.get_solver(config["solver"], config["params"])
+        self.feature_engine = config["feature"]
+
+    def run(self, universe_df: pd.DataFrame) -> pd.DataFrame:
+        print(f"\n{'=' * 60}\nRUNNING BEST MODEL CALIBRATION\n{'=' * 60}")
         results = []
-
-        # features list (no constant needed, bayesian ridge handles intercept)
-        feature_cols = ["M", "M2", "T", "MT"]
-
-        # initialize solver
-        # fit_intercept=True calculates Beta0 automatically
-        model = BayesianRidge(fit_intercept=True, compute_score=True)
-
-        for date in tqdm(dates, desc="Calibrating Surfaces"):
-            day_data = df[df["date"] == date]
-
-            # minimum liquidity check
+        for date in tqdm(universe_df["date"].unique(), desc="Calibrating"):
+            day_data = universe_df[universe_df["date"] == date].copy()
             if len(day_data) < 10:
                 continue
 
-            y = day_data["log_iv"].values
-            X = day_data[feature_cols].values
-            w = day_data["weight"].values
+            # Clone and Fit Features
+            best_engine = cast(TransformerMixin, clone(self.feature_engine))
+            if hasattr(best_engine, "fit"):
+                best_engine.fit(day_data)  # noqa
 
-            # fit with weights
-            model.fit(X, y, sample_weight=w)
+            X = best_engine.transform(day_data)  # noqa
+            y = day_data["impl_volatility"].values
+            w = 1.0 / np.maximum(
+                (day_data["best_offer"] - day_data["best_bid"]).values, 0.01
+            )
 
-            # extract coefficients
-            coefs = model.coef_
-            intercept = model.intercept_
+            # Fit Solver
+            self.model.fit(X, y, sample_weight=w)
 
-            # score (R^2 equivalent)
-            score = model.score(X, y)
+            # solver holds the coefficients
+            raw_solver = self.model.solver
 
-            record = {
-                "date": date,
-                "beta0": intercept,  # Level
-                "beta1": coefs[0],  # Skew
-                "beta2": coefs[1],  # Smile
-                "beta3": coefs[2],  # Term
-                "beta4": coefs[3],  # Interaction
-                "r2": score,
-                "obs_count": len(day_data),
-            }
+            # Base record
+            record = {"date": date, "r2": raw_solver.score(X, y)}
+
+            # Extract Intercept (Beta 1: Level)
+            record["beta_1"] = raw_solver.intercept_
+
+            # Extract Coefficients (Beta 2...5)
+            coefs = raw_solver.coef_
+            # Handle multi-dimensional coefs (rare in this context but possible)
+            if coefs.ndim > 1:
+                coefs = coefs.flatten()
+
+            for i, val in enumerate(coefs):
+                # i+2 because Beta 1 is the intercept
+                record[f"beta_{i + 2}"] = val
+
+            # Add Physics Checks
+            day_data["model_iv"] = self.model.predict(X)
+            record.update(SurfaceEvaluator.evaluate(day_data))
+
             results.append(record)
 
-        return pd.DataFrame(results).sort_values("date").reset_index(drop=True)
+        return pd.DataFrame(results)
 
-    @staticmethod
-    def _print_stats(df: pd.DataFrame):
-        print("\nSurface Factor Statistics (Bayesian):")
-        print(df.describe()[["beta0", "beta1", "beta2", "beta3", "beta4", "r2"]])
 
-        b2_mean = df["beta2"].mean()
-        print(f"\nAverage Smile (Beta2): {b2_mean:.4f}")
+def get_best_model(
+    search_engine: SurfaceGridSearch, leaderboard: pd.DataFrame
+) -> pd.DataFrame:
+    print("\n" + "=" * 50)
+    print("FINAL LEADERBOARD")
+    print("=" * 50)
+
+    pd.options.display.float_format = "{:,.4f}".format
+    print(leaderboard)
+
+    winner_name = leaderboard.index[0]
+    print(f"\n>>> TOURNAMENT WINNER: {winner_name} <<<")
+
+    winner_config = next(
+        c for c in search_engine.grid_config if c["name"] == winner_name
+    )
+
+    best_model = OptimalSurfaceModeler(winner_config)
+    best_model_stats_and_params = best_model.run(universe_df)
+
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", 1000)
+    print(best_model_stats_and_params.sample(10))
+
+    return best_model_stats_and_params
+
+
+if __name__ == "__main__":
+    from src.data.coverage import Coverage
+    from src.data.pipeline import DataPipeline
+    from src.features.universe import UniverseSelector
+
+    np.random.seed(42)
+
+    # 1. load Data
+    raw_data = DataPipeline().run(
+        ticker="SPY", start_date="2019-01-01", end_date="2019-03-01", mode="last"
+    )
+
+    # 2. clean data
+    cleaned_dict = Coverage().run(raw_data)
+
+    # 3. universe selection
+    universe_df = UniverseSelector().run(cleaned_dict)
+
+    # 4. tournament
+    _search_engine = SurfaceGridSearch(universe_df)
+    _leaderboard = _search_engine.run_tournament(n_test_dates=5)
+
+    _ = get_best_model(_search_engine, _leaderboard)
