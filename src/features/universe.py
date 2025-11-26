@@ -27,31 +27,30 @@ class UniverseSelector:
             .copy()
             .rename(columns={"close": "spot_price"})
         )
-        rates = data["zerocd"].copy()
-        forwards = data["fwdprd"].copy()
+        rates = data.get("zerocd", pd.DataFrame()).copy()
+        forwards = data.get("fwdprd", pd.DataFrame()).copy()
 
-        # 2. merge spot prices
-        print("Merging spot prices...")
+        # 2. merge Spot Prices
+        options["date"] = pd.to_datetime(options["date"])
+        spots["date"] = pd.to_datetime(spots["date"])
         df = pd.merge(options, spots, on="date", how="inner")
 
-        # 3. basic hygiene filters
+        # 3. Calculate Geometry (Days to Maturity) ONCE here
+        # This prevents logic duplication in surface.py
+        df["exdate"] = pd.to_datetime(df["exdate"])
+        df["days_to_maturity"] = (df["exdate"] - df["date"]).dt.days
+
+        # 4. Basic Hygiene Filters
         df = self._apply_hard_filters(df)
 
-        # 4. geometric construction (OTM Split)
+        # 5. Geometric Construction (OTM Split & Scaling)
         df = self._filter_otm_and_geometry(df)
 
-        if df.empty:
-            print("WARNING: Universe is empty after Geometric Filters. Stopping.")
-            return df
-
-        # 5. merge forward prices
+        # 6. Merge Forward Prices (Required for Standardized Moneyness)
         df = self._merge_forwards(df, forwards)
 
-        # 6. rate interpolation
+        # 7. Rate Interpolation (Required for BS Inversion)
         df = self._interpolate_rates(df, rates)
-
-        # 7. final calculations
-        df = self._calculate_financial_features(df)
 
         print(f"Final Universe: {len(df):,} rows")
         return df
@@ -60,6 +59,11 @@ class UniverseSelector:
     def _apply_hard_filters(df: pd.DataFrame) -> pd.DataFrame:
         """Removes ghost data and arbitrage violations."""
         initial = len(df)
+
+        # if "volume" not in df.columns:
+        #     df["volume"] = 1
+        # if "open_interest" not in df.columns:
+        #     df["open_interest"] = 1
 
         mask_liq = (df["volume"] > 0) & (df["open_interest"] > 0)
         mask_price = (df["best_bid"] > 0) & (df["best_offer"] > 0)
@@ -80,22 +84,16 @@ class UniverseSelector:
         # standard OptionMetrics scaling fix
         df["strike_price"] = df["strike_price"] / 1000.0
 
-        # time to maturity
-        df["days_to_maturity"] = (df["exdate"] - df["date"]).dt.days
-        df["T"] = df["days_to_maturity"] / 365.0
+        # Filter: 7 days to 1.5 years (Avoids microstructure noise < 7d)
+        mask_term = (df["days_to_maturity"] >= 7) & (df["days_to_maturity"] <= 550)
 
-        # filter: 7 days to 1 year
-        mask_term = (df["days_to_maturity"] >= 7) & (df["days_to_maturity"] <= 365)
-
-        # moneyness (K/S)
+        # Simple Moneyness (K/S) for Data Cleaning only
         df["simple_moneyness"] = df["strike_price"] / df["spot_price"]
-
-        # 0.7 to 1.3 is standard
-        mask_money_bounds = (df["simple_moneyness"] >= 0.7) & (
-            df["simple_moneyness"] <= 1.3
+        mask_money_bounds = (df["simple_moneyness"] >= 0.5) & (
+            df["simple_moneyness"] <= 2.0
         )
 
-        # OTM logic: Put (K < S), Call (K > S)
+        # OTM Logic: Put (K < S), Call (K > S)
         mask_otm_put = (df["cp_flag"] == "P") & (df["strike_price"] < df["spot_price"])
         mask_otm_call = (df["cp_flag"] == "C") & (df["strike_price"] > df["spot_price"])
 
@@ -117,8 +115,6 @@ class UniverseSelector:
 
         fwd_clean["date"] = pd.to_datetime(fwd_clean["date"])
         fwd_clean["exdate"] = pd.to_datetime(fwd_clean["exdate"])
-        df["date"] = pd.to_datetime(df["date"])
-        df["exdate"] = pd.to_datetime(df["exdate"])
 
         df = pd.merge(df, fwd_clean, on=["date", "exdate"], how="inner")
 
@@ -132,6 +128,7 @@ class UniverseSelector:
     def _interpolate_rates(df: pd.DataFrame, rates: pd.DataFrame) -> pd.DataFrame:
         print("Interpolating Risk-Free Rates (Yield Curve)...")
         df["risk_free_rate"] = np.nan
+        rates["date"] = pd.to_datetime(rates["date"])
         unique_dates = df["date"].unique()
         rates = rates.sort_values(["date", "days"])
 
@@ -143,6 +140,7 @@ class UniverseSelector:
             if len(day_rates) < 2:
                 continue
 
+            # Linear interpolation of the yield curve
             f = interp1d(
                 day_rates["days"],
                 day_rates["rate"] / 100.0,
@@ -153,10 +151,24 @@ class UniverseSelector:
             mask = df["date"] == current_date
             df.loc[mask, "risk_free_rate"] = f(df.loc[mask, "days_to_maturity"])
 
-        return df.dropna(subset=["risk_free_rate"])
-
-    @staticmethod
-    def _calculate_financial_features(df: pd.DataFrame) -> pd.DataFrame:
-        # M = ln(K / F)
-        df["log_moneyness"] = np.log(df["strike_price"] / df["market_forward_price"])
+        # df["risk_free_rate"] = df["risk_free_rate"].fillna(0.0)
         return df
+
+
+if __name__ == "__main__":
+    from src.data.coverage import Coverage
+    from src.data.pipeline import DataPipeline
+
+    np.random.seed(42)
+
+    # 1. load data
+    raw_data = DataPipeline().run(
+        ticker="SPY", start_date="2019-01-01", end_date="2019-03-01", mode="last"
+    )
+
+    # 2. clean data
+    cleaned_dict = Coverage().run(raw_data)
+
+    # 3. universe selection
+    selector = UniverseSelector()
+    universe_df = selector.run(cleaned_dict)
