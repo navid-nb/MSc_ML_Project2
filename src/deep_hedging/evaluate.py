@@ -3,7 +3,6 @@ import pandas as pd
 from stable_baselines3 import PPO
 
 from src.deep_hedging.generator import DeepHedgeDataset
-from src.visualization.hedging import plot_pnl_distribution
 
 
 def evaluate_agent(
@@ -98,8 +97,7 @@ def evaluate_agent(
 
     print(f"\nAvg Deep Agent Turnover: {np.mean(deep_turnover):.4f} units")
 
-    # 5. visualization
-    plot_pnl_distribution(results, static_strike_moneyness)
+    return results
 
 
 def _get_obs(episode, t, h_ratio, strike_moneyness):
