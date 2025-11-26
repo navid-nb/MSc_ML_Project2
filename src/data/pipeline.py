@@ -26,6 +26,7 @@ DEFAULT_DATASET_CONFIGS = [
     {
         "name": "taq_1min",
         "sql_file": "taq_1min_spy.sql",
+        "date_cols": ["datetime"],
     },
     {
         "name": "opprcd",
@@ -79,13 +80,41 @@ class DataPipeline:
         parameters = {"ticker": ticker, "start_date": start_date, "end_date": end_date}
         results = {}
 
+        # Parse filter dates
+        filter_start = pd.to_datetime(start_date)
+        filter_end = pd.to_datetime(end_date)
+
         if mode == "last":
             folder = self._get_latest_run()
             if folder:
                 print(f"Loading from existing run: {folder.name}")
+                print(f"Applying date filters: {start_date} to {end_date}")
+
                 for config in dataset_configs:
                     name = config["name"]
-                    results[name] = self._read_dataset(folder / name)
+                    df = self._read_dataset(folder / name)
+
+                    # Use the first column in 'date_cols' as the primary filter key
+                    date_keys = config.get("date_cols", [])
+                    if date_keys and not df.empty:
+                        primary_date_col = date_keys[0]
+
+                        if primary_date_col in df.columns:
+                            # Ensure column is datetime for comparison
+                            if not pd.api.types.is_datetime64_any_dtype(
+                                df[primary_date_col]
+                            ):
+                                df[primary_date_col] = pd.to_datetime(
+                                    df[primary_date_col]
+                                )
+
+                            # Apply Filter
+                            mask = (df[primary_date_col] >= filter_start) & (
+                                df[primary_date_col] <= filter_end
+                            )
+                            df = df[mask].copy()
+
+                    results[name] = df
                     print(f"Restored {name}: {len(results[name])} rows")
                 return results
             else:
