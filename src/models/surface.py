@@ -288,15 +288,18 @@ class OptimalSurfaceModeler:
         self.model = SolverFactory.get_solver(config["solver"], config["params"])
         self.feature_engine = config["feature"]
 
-    def run(self, universe_df: pd.DataFrame) -> pd.DataFrame:
+    def run(self, universe_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         print(f"\n{'=' * 60}\nRUNNING BEST MODEL CALIBRATION\n{'=' * 60}")
-        results = []
+
+        stats_results = []
+        params_results = []
+
         for date in tqdm(universe_df["date"].unique(), desc="Calibrating"):
             day_data = universe_df[universe_df["date"] == date].copy()
             if len(day_data) < 10:
                 continue
 
-            # Clone and Fit Features
+            # clone and fit features
             best_engine = cast(TransformerMixin, clone(self.feature_engine))
             if hasattr(best_engine, "fit"):
                 best_engine.fit(day_data)  # noqa
@@ -307,40 +310,47 @@ class OptimalSurfaceModeler:
                 (day_data["best_offer"] - day_data["best_bid"]).values, 0.01
             )
 
-            # Fit Solver
+            # fit solver
             self.model.fit(X, y, sample_weight=w)
 
-            # solver holds the coefficients
+            # collect parameters
             raw_solver = self.model.solver
+            params_record = {"date": date}
 
-            # Base record
-            record = {"date": date, "r2": raw_solver.score(X, y)}
+            # Beta 1 (intercept/level)
+            if hasattr(raw_solver, "intercept_"):
+                params_record["beta_1"] = raw_solver.intercept_
+            else:
+                params_record["beta_1"] = 0.0
 
-            # Extract Intercept (Beta 1: Level)
-            record["beta_1"] = raw_solver.intercept_
+            # Beta 2...N (coefficients)
+            if hasattr(raw_solver, "coef_"):
+                coefs = raw_solver.coef_
+                if coefs.ndim > 1:
+                    coefs = coefs.flatten()
 
-            # Extract Coefficients (Beta 2...5)
-            coefs = raw_solver.coef_
-            # Handle multi-dimensional coefs (rare in this context but possible)
-            if coefs.ndim > 1:
-                coefs = coefs.flatten()
+                for i, val in enumerate(coefs):
+                    params_record[f"beta_{i + 2}"] = val
 
-            for i, val in enumerate(coefs):
-                # i+2 because Beta 1 is the intercept
-                record[f"beta_{i + 2}"] = val
+            params_results.append(params_record)
 
-            # Add Physics Checks
+            # collect statistics
+            stats_record = {"date": date, "r2": raw_solver.score(X, y)}
+
+            # add physics checks
             day_data["model_iv"] = self.model.predict(X)
-            record.update(SurfaceEvaluator.evaluate(day_data))
+            stats_record.update(SurfaceEvaluator.evaluate(day_data))
 
-            results.append(record)
+            stats_results.append(stats_record)
 
-        return pd.DataFrame(results)
+        return pd.DataFrame(stats_results), pd.DataFrame(params_results)
 
 
 def get_best_model(
-    search_engine: SurfaceGridSearch, leaderboard: pd.DataFrame
-) -> pd.DataFrame:
+    universe_df: pd.DataFrame,
+    search_engine: SurfaceGridSearch,
+    leaderboard: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     print("\n" + "=" * 50)
     print("FINAL LEADERBOARD")
     print("=" * 50)
@@ -356,13 +366,9 @@ def get_best_model(
     )
 
     best_model = OptimalSurfaceModeler(winner_config)
-    best_model_stats_and_params = best_model.run(universe_df)
+    stats_df, params_df = best_model.run(universe_df)
 
-    pd.set_option("display.max_columns", None)
-    pd.set_option("display.width", 1000)
-    print(best_model_stats_and_params.sample(10))
-
-    return best_model_stats_and_params
+    return stats_df, params_df
 
 
 if __name__ == "__main__":
@@ -381,10 +387,17 @@ if __name__ == "__main__":
     cleaned_dict = Coverage().run(raw_data)
 
     # 3. universe selection
-    universe_df = UniverseSelector().run(cleaned_dict)
+    _universe_df = UniverseSelector().run(cleaned_dict)
 
     # 4. tournament
-    _search_engine = SurfaceGridSearch(universe_df)
+    _search_engine = SurfaceGridSearch(_universe_df)
     _leaderboard = _search_engine.run_tournament(n_test_dates=5)
 
-    _ = get_best_model(_search_engine, _leaderboard)
+    # 5. run
+    stats, betas = get_best_model(_universe_df, _search_engine, _leaderboard)
+
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", 1000)
+
+    print(stats.head(10))
+    print(betas.head(10))
