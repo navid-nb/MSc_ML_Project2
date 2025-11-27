@@ -251,7 +251,7 @@ class SurfaceGridSearch:
             for l1 in l1_fine:
                 configs.append(
                     {
-                        "name": f"Param_Ridge_a{a:.4f}_l1{l1:.3f}",
+                        "name": f"Param_Elastic_a{a:.4f}_l1{l1:.3f}",
                         "feature": ParametricGoncalvesFactors(),
                         "solver": "elastic",
                         "params": {"alpha": a, "l1_ratio": l1, "max_iter": 3000},
