@@ -36,25 +36,32 @@ class PolynomialFactors(IVSurfaceFeature):
 
 
 class ParametricGoncalvesFactors(IVSurfaceFeature):
-    """
-    5-Factor Parametric Model (Goncalves & Guidolin).
-    Uses financial physics (decay, bounded skew) to constrain the surface.
-    """
-
     def transform(self, df):
         T_CONV, T_MAX = 0.25, 3.0
         tau = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
         F = df["market_forward_price"].values
         K = df["strike_price"].values
 
+        # standardized moneyness
         M = np.log(F / K) / np.sqrt(tau)
 
+        # factor 2: slope
         X2 = np.exp(-np.sqrt(tau / T_CONV))
+
+        # factor 3: skew (bounded)
         X3 = np.where(M >= 0, M, np.tanh(M))
+
+        # factor 4: smile
         term_log = np.log(tau / T_MAX)
         X4 = (1 - np.exp(-(M**2))) * term_log
-        cubic = (3 * M) ** 3
-        X5 = np.where(M < 0, (1 - np.exp(cubic)) * term_log, 0.0)
+
+        # factor 5: smirk (tail risk)
+        X5 = np.zeros_like(M)
+        mask_neg = M < 0
+        if np.any(mask_neg):
+            cubic_neg = (3 * M[mask_neg]) ** 3
+            X5[mask_neg] = (1 - np.exp(cubic_neg)) * term_log[mask_neg]
+
         return np.nan_to_num(np.column_stack([X2, X3, X4, X5]))
 
 
@@ -85,23 +92,23 @@ class CubicSplineFactors(IVSurfaceFeature):
         return self
 
     def transform(self, df):
-        # 1. Prepare Inputs (1D)
+        # 1. prepare inputs (1D)
         tau_raw = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
         F = df["market_forward_price"].values
         K = df["strike_price"].values
         M_raw = np.log(F / K) / np.sqrt(tau_raw)
 
-        # 2. Get Basis Functions (Dense Arrays)
-        # Shape: (N_samples, n_features)
+        # 2. get basis functions (dense arrays)
+        # shape: (N_samples, n_features)
         X_M = self.spline_M.transform(M_raw.reshape(-1, 1))
         X_T = self.spline_T.transform(tau_raw.reshape(-1, 1))
 
-        # 3. Vectorized Tensor Product (Interaction)
-        # We want every column of X_M multiplied by every column of X_T
-        # Broadcasting: (N, d1, 1) * (N, 1, d2) -> (N, d1, d2)
+        # 3. vectorized tensor product
+        # we want every column of X_M multiplied by every column of X_T
+        # broadcasting: (N, d1, 1) * (N, 1, d2) -> (N, d1, d2)
         interaction_3d = X_M[:, :, np.newaxis] * X_T[:, np.newaxis, :]
 
-        # 4. Flatten to Design Matrix (N, d1 * d2)
+        # 4. flatten to design matrix (N, d1 * d2)
         X_combined = interaction_3d.reshape(X_M.shape[0], -1)
 
         return np.nan_to_num(X_combined)
@@ -230,52 +237,60 @@ class SurfaceGridSearch:
         self.results = []
         self.grid_config = self._generate_grid()
 
-    @staticmethod
-    def _generate_grid() -> list[dict]:
-        """Generates a combinatorial grid of hypotheses to test."""
+    def _generate_grid(self) -> list[dict]:
         configs = []
 
-        # 1. Polynomials (Baseline)
-        for alpha in [0.0, 0.1, 1.0]:
-            name = "Poly_OLS" if alpha == 0.0 else f"Poly_Ridge_a{alpha}"
-            solver = "ols" if alpha == 0.0 else "ridge"
-            configs.append(
-                {
-                    "name": name,
-                    "feature": PolynomialFactors(),
-                    "solver": solver,
-                    "params": {"alpha": alpha} if alpha > 0 else {},
-                }
-            )
+        alphas = np.logspace(-4, 0, 20)
+        l1_ratios = np.linspace(0.01, 0.99, 10)
 
-        # 2. Parametric (5-Factor)
-        alphas = [0.001, 0.01]
-        l1_ratios = [0.1, 0.5, 0.9]
-        for alpha in alphas:
+        # 1. parametric models
+        for a in alphas:
             for l1 in l1_ratios:
                 configs.append(
                     {
-                        "name": f"Param_Elastic_a{alpha}_l1{l1}",
+                        "name": f"Param_EN_a{a:.5f}_l1{l1:.2f}",
                         "feature": ParametricGoncalvesFactors(),
                         "solver": "elastic",
-                        "params": {"alpha": alpha, "l1_ratio": l1},
+                        "params": {
+                            "alpha": a,
+                            "l1_ratio": l1,
+                            "max_iter": 2000,
+                            "tol": 1e-3,
+                        },
                     }
                 )
 
-        # 3. Splines
-        knots = [3, 4, 5, 6]
-        spline_alphas = [0.1, 1.0, 10.0]
-        for k in knots:
-            for a in spline_alphas:
+        # 2. polynomial models
+        for a in alphas:
+            for l1 in l1_ratios:
                 configs.append(
                     {
-                        "name": f"Spline_k{k}_Ridge_a{a}",
+                        "name": f"Poly_EN_a{a:.5f}_l1{l1:.2f}",
+                        "feature": PolynomialFactors(),
+                        "solver": "elastic",
+                        "params": {
+                            "alpha": a,
+                            "l1_ratio": l1,
+                            "max_iter": 2000,
+                            "tol": 1e-3,
+                        },
+                    }
+                )
+
+        # 3. spline models (ridge only)
+        knots_list = [3, 4, 5]
+        for k in knots_list:
+            for a in alphas:
+                configs.append(
+                    {
+                        "name": f"Spline_k{k}_Ridge_a{a:.5f}",
                         "feature": CubicSplineFactors(n_knots=k),
                         "solver": "ridge",
                         "params": {"alpha": a},
                     }
                 )
 
+        print(f"Generated {len(configs)} candidates.")
         return configs
 
     def run_tournament(self, n_test_dates=10) -> pd.DataFrame:
@@ -288,7 +303,8 @@ class SurfaceGridSearch:
         )
         evaluator = SurfaceEvaluator()
 
-        for config in self.grid_config:
+        # Use tqdm to track progress
+        for config in tqdm(self.grid_config, desc="Tournament Progress"):
             model_name = config["name"]
             metrics_accum = []
 
@@ -297,7 +313,6 @@ class SurfaceGridSearch:
                 if len(day_data) < 10:
                     continue
 
-                # Prepare Standardized Moneyness for Modeling
                 tau = np.maximum(day_data["days_to_maturity"].values / 365.0, 1e-4)
                 F = day_data["market_forward_price"].values
                 K = day_data["strike_price"].values
@@ -309,16 +324,15 @@ class SurfaceGridSearch:
                 if len(train_df) < 5 or len(test_df) < 1:
                     continue
 
-                # Clone to prevent state leakage
                 feature_engine = cast(TransformerMixin, clone(config["feature"]))
 
-                feature_engine.fit(train_df)  # noqa
+                if hasattr(feature_engine, "fit"):
+                    feature_engine.fit(train_df)
 
                 X_train = feature_engine.transform(train_df)  # noqa
                 X_test = feature_engine.transform(test_df)  # noqa
                 y_train = train_df["impl_volatility"].values
 
-                # Weight by liquidity (inverse spread)
                 w_train = 1.0 / np.maximum(
                     (train_df["best_offer"] - train_df["best_bid"]).values, 0.01
                 )
@@ -326,13 +340,13 @@ class SurfaceGridSearch:
                 solver = SolverFactory.get_solver(config["solver"], config["params"])
                 solver.fit(X_train, y_train, sample_weight=w_train)
 
-                # Enforce floor
                 test_df["model_iv"] = np.maximum(solver.predict(X_test), 1e-4)
                 metrics_accum.append(evaluator.evaluate(test_df))
 
-            avg_scores = pd.DataFrame(metrics_accum).mean().to_dict()
-            avg_scores["Model"] = model_name
-            self.results.append(avg_scores)
+            if metrics_accum:
+                avg_scores = pd.DataFrame(metrics_accum).mean().to_dict()
+                avg_scores["Model"] = model_name
+                self.results.append(avg_scores)
 
         return self._rank_results()
 
@@ -341,11 +355,20 @@ class SurfaceGridSearch:
             return pd.DataFrame()
         df = pd.DataFrame(self.results).set_index("Model")
 
-        # Weighted Score: Penalize Physics violations heavily
-        df["Score"] = (
-            1.0 * df["rmse"] + 5.0 * df["arb_butterfly"] + 2.0 * df["arb_calendar"]
+        # If RMSE > 5% (0.05), the model is useless.
+        valid_models = df[df["rmse"] < 0.05].copy()
+
+        if valid_models.empty:
+            print("[WARNING] All models exceeded 5% RMSE. Returning raw leaderboard.")
+            valid_models = df.copy()
+
+        # scoring
+        valid_models["Score"] = (
+            2.0 * valid_models["rmse"]
+            + 5.0 * valid_models["arb_butterfly"]
+            + 2.0 * valid_models["arb_calendar"]
         )
-        return df.sort_values("Score", ascending=True)
+        return valid_models.sort_values("Score", ascending=True)
 
 
 class OptimalSurfaceModeler:
