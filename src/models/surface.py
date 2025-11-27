@@ -1,5 +1,7 @@
 from typing import Any, Dict, cast
 
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
@@ -134,9 +136,9 @@ class SolverFactory:
         if name == "ols":
             base = LinearRegression(fit_intercept=True)
         elif name == "ridge":
-            base = Ridge(fit_intercept=True, **params)
+            base = Ridge(fit_intercept=True, random_state=42, **params)
         elif name == "elastic":
-            base = ElasticNet(fit_intercept=True, **params)
+            base = ElasticNet(fit_intercept=True, random_state=42, **params)
         elif name == "bayesian":
             base = BayesianRidge(fit_intercept=True, **params)
         else:
@@ -237,68 +239,60 @@ class SurfaceGridSearch:
         self.results = []
         self.grid_config = self._generate_grid()
 
-    def _generate_grid(self) -> list[dict]:
+    @staticmethod
+    def _generate_grid() -> list[dict]:
         configs = []
 
-        # 1.1. parametric models (bayesian)
-        for alpha_init in [1.0, 10.0, 100.0]:
-            configs.append(
-                {
-                    "name": f"Param_Bayes_init{alpha_init}",
-                    "feature": ParametricGoncalvesFactors(),
-                    "solver": "bayesian",
-                    "params": {
-                        "alpha_init": alpha_init,
-                        "lambda_init": 1e-6,  # Weak prior on weights allows them to move
-                        "max_iter": 500,
-                    },
-                }
-            )
+        alphas_param = np.logspace(-2, 1, 20)
+        l1_fine = np.linspace(0.001, 0.01, 10)
 
-        # 1.2. parametric models (elastic net)
-        for a in np.logspace(-4, -1, 10):
-            for l1 in [0.001, 0.01]:
+        # 1.B: Ridge
+        for a in alphas_param:
+            for l1 in l1_fine:
                 configs.append(
                     {
-                        "name": f"Param_RidgeLike_a{a:.5f}_l1{l1:.3f}",
+                        "name": f"Param_Ridge_a{a:.4f}_l1{l1:.3f}",
                         "feature": ParametricGoncalvesFactors(),
                         "solver": "elastic",
-                        "params": {"alpha": a, "l1_ratio": l1, "max_iter": 2000},
+                        "params": {"alpha": a, "l1_ratio": l1, "max_iter": 3000},
                     }
                 )
 
-        alphas = np.logspace(-4, 0, 20)
-        l1_ratios = np.linspace(0.01, 0.99, 10)
+        # 1.B: Bayesian
+        configs.append(
+            {
+                "name": "Param_Bayesian_Auto",
+                "feature": ParametricGoncalvesFactors(),
+                "solver": "bayesian",
+                "params": {"max_iter": 500},
+            }
+        )
 
-        # 2. polynomial models
-        for a in alphas:
-            for l1 in l1_ratios:
-                configs.append(
-                    {
-                        "name": f"Poly_EN_a{a:.5f}_l1{l1:.2f}",
-                        "feature": PolynomialFactors(),
-                        "solver": "elastic",
-                        "params": {
-                            "alpha": a,
-                            "l1_ratio": l1,
-                            "max_iter": 2000,
-                            "tol": 1e-3,
-                        },
-                    }
-                )
+        # 2. cubic splines (high flexibility)
+        knots_list = [3, 4, 5, 6]
+        alphas_spline = np.logspace(-1, 2, 20)
 
-        # 3. spline models (ridge only)
-        knots_list = [3, 4, 5]
         for k in knots_list:
-            for a in alphas:
+            for a in alphas_spline:
                 configs.append(
                     {
-                        "name": f"Spline_k{k}_Ridge_a{a:.5f}",
+                        "name": f"Spline_k{k}_Ridge_a{a:.2f}",
                         "feature": CubicSplineFactors(n_knots=k),
                         "solver": "ridge",
                         "params": {"alpha": a},
                     }
                 )
+
+        # 3. polynomials (the benchmark)
+        for a in [0.01, 1.0, 10.0]:
+            configs.append(
+                {
+                    "name": f"Poly_Ridge_a{a}",
+                    "feature": PolynomialFactors(),
+                    "solver": "ridge",
+                    "params": {"alpha": a},
+                }
+            )
 
         print(f"Generated {len(configs)} candidates.")
         return configs
@@ -308,6 +302,7 @@ class SurfaceGridSearch:
             f"\n{'=' * 80}\nINITIALIZING TOURNAMENT ({len(self.grid_config)} Candidates)\n{'=' * 80}"
         )
         all_dates = self.universe["date"].unique()
+        np.random.seed(42)
         test_dates = np.random.choice(
             all_dates, size=min(n_test_dates, len(all_dates)), replace=False
         )
@@ -444,6 +439,7 @@ def get_best_model(
     universe_df: pd.DataFrame,
     search_engine: SurfaceGridSearch,
     leaderboard: pd.DataFrame,
+    vetoed_model: None | str = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     print("\n" + "=" * 50)
     print("FINAL LEADERBOARD")
@@ -455,6 +451,10 @@ def get_best_model(
     winner_name = leaderboard.index[0]
     print(f"\n>>> TOURNAMENT WINNER: {winner_name} <<<")
 
+    if vetoed_model:
+        winner_name = vetoed_model
+        print(f"\n>>> VETOED MODEL: {winner_name} <<<")
+
     winner_config = next(
         c for c in search_engine.grid_config if c["name"] == winner_name
     )
@@ -463,6 +463,62 @@ def get_best_model(
     stats_df, params_df = best_model.run(universe_df)
 
     return stats_df, params_df
+
+
+def plot_parametric_betas(surface_model_params: pd.DataFrame) -> None:
+    # prepare the data
+    params_df = surface_model_params.copy()
+    params_df["date"] = pd.to_datetime(params_df["date"])
+    params_df = params_df.sort_values("date")
+
+    # get beta columns (beta_1 through beta_5)
+    beta_cols = [col for col in params_df.columns if col.startswith("beta_")]
+
+    # create the plot
+    fig, axes = plt.subplots(len(beta_cols), 1, figsize=(14, 12), sharex=True)
+
+    colors = ["#2E86AB", "#A23B72", "#F18F01", "#C73E1D", "#3B1F2B"]
+    labels = [
+        "β₁ (Level/Intercept)",
+        "β₂ (Slope Decay)",
+        "β₃ (Skew)",
+        "β₄ (Smile)",
+        "β₅ (Smirk/Tail)",
+    ]
+
+    for i, (col, ax) in enumerate(zip(beta_cols, axes)):
+        ax.plot(
+            params_df["date"], params_df[col], color=colors[i], linewidth=0.8, alpha=0.7
+        )
+
+        # add rolling mean for trend visibility
+        rolling_mean = params_df[col].rolling(window=21, min_periods=1).mean()
+        ax.plot(
+            params_df["date"],
+            rolling_mean,
+            color=colors[i],
+            linewidth=2,
+            label=f"{labels[i]} (21-day MA)",
+        )
+
+        ax.set_ylabel(labels[i], fontsize=10)
+        ax.legend(loc="upper right", fontsize=9)
+        ax.grid(True, alpha=0.3, linestyle=":")
+        ax.axhline(y=0, color="black", linestyle="--", linewidth=0.5, alpha=0.5)
+
+    # format x-axis
+    axes[-1].xaxis.set_major_locator(mdates.YearLocator(2))
+    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    axes[-1].set_xlabel("Date", fontsize=11)
+
+    fig.suptitle(
+        "Evolution of Implied Volatility Surface Parameters (2010-2024)",
+        fontsize=14,
+        fontweight="bold",
+        y=0.995,
+    )
+    plt.tight_layout()
+    plt.show()
 
 
 if __name__ == "__main__":
