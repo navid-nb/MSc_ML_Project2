@@ -240,25 +240,35 @@ class SurfaceGridSearch:
     def _generate_grid(self) -> list[dict]:
         configs = []
 
-        alphas = np.logspace(-4, 0, 20)
-        l1_ratios = np.linspace(0.01, 0.99, 10)
+        # 1.1. parametric models (bayesian)
+        for alpha_init in [1.0, 10.0, 100.0]:
+            configs.append(
+                {
+                    "name": f"Param_Bayes_init{alpha_init}",
+                    "feature": ParametricGoncalvesFactors(),
+                    "solver": "bayesian",
+                    "params": {
+                        "alpha_init": alpha_init,
+                        "lambda_init": 1e-6,  # Weak prior on weights allows them to move
+                        "max_iter": 500,
+                    },
+                }
+            )
 
-        # 1. parametric models
-        for a in alphas:
-            for l1 in l1_ratios:
+        # 1.2. parametric models (elastic net)
+        for a in np.logspace(-4, -1, 10):
+            for l1 in [0.001, 0.01]:
                 configs.append(
                     {
-                        "name": f"Param_EN_a{a:.5f}_l1{l1:.2f}",
+                        "name": f"Param_RidgeLike_a{a:.5f}_l1{l1:.3f}",
                         "feature": ParametricGoncalvesFactors(),
                         "solver": "elastic",
-                        "params": {
-                            "alpha": a,
-                            "l1_ratio": l1,
-                            "max_iter": 2000,
-                            "tol": 1e-3,
-                        },
+                        "params": {"alpha": a, "l1_ratio": l1, "max_iter": 2000},
                     }
                 )
+
+        alphas = np.logspace(-4, 0, 20)
+        l1_ratios = np.linspace(0.01, 0.99, 10)
 
         # 2. polynomial models
         for a in alphas:
