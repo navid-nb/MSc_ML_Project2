@@ -40,14 +40,14 @@ class UniverseSelector:
         df["exdate"] = pd.to_datetime(df["exdate"])
         df["days_to_maturity"] = (df["exdate"] - df["date"]).dt.days
 
-        # 4. Basic Hygiene Filters
+        # 4. Merge Forward Prices
+        df = self._merge_forwards(df, forwards)
+
+        # 5. Filters
         df = self._apply_hard_filters(df)
 
-        # 5. Geometric Construction (OTM Split & Scaling)
+        # 6. Geometric Construction (OTM Split & Scaling)
         df = self._filter_otm_and_geometry(df)
-
-        # 6. Merge Forward Prices (Required for Standardized Moneyness)
-        df = self._merge_forwards(df, forwards)
 
         # 7. Rate Interpolation (Required for BS Inversion)
         df = self._interpolate_rates(df, rates)
@@ -87,15 +87,19 @@ class UniverseSelector:
         # Filter: 7 days to 1.5 years (Avoids microstructure noise < 7d)
         mask_term = (df["days_to_maturity"] >= 7) & (df["days_to_maturity"] <= 550)
 
-        # Simple Moneyness (K/S) for Data Cleaning only
-        df["simple_moneyness"] = df["strike_price"] / df["spot_price"]
+        # Simple Moneyness (K/F) for Data Cleaning only
+        df["simple_moneyness"] = df["strike_price"] / df["market_forward_price"]
         mask_money_bounds = (df["simple_moneyness"] >= 0.5) & (
             df["simple_moneyness"] <= 2.0
         )
 
-        # OTM Logic: Put (K < S), Call (K > S)
-        mask_otm_put = (df["cp_flag"] == "P") & (df["strike_price"] < df["spot_price"])
-        mask_otm_call = (df["cp_flag"] == "C") & (df["strike_price"] > df["spot_price"])
+        # OTM Logic: Put (K < F), Call (K > F)
+        mask_otm_put = (df["cp_flag"] == "P") & (
+            df["strike_price"] < df["market_forward_price"]
+        )
+        mask_otm_call = (df["cp_flag"] == "C") & (
+            df["strike_price"] > df["market_forward_price"]
+        )
 
         df = df[mask_term & mask_money_bounds & (mask_otm_put | mask_otm_call)].copy()
 

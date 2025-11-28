@@ -39,7 +39,7 @@ class PolynomialFactors(IVSurfaceFeature):
 
 class ParametricGoncalvesFactors(IVSurfaceFeature):
     def transform(self, df):
-        T_CONV, T_MAX = 0.25, 3.0
+        T_CONV, T_MAX = 0.25, 1.5  # 550/365 ~ 1.5
         tau = np.maximum(df["days_to_maturity"].values / 365.0, 1e-4)
         F = df["market_forward_price"].values
         K = df["strike_price"].values
