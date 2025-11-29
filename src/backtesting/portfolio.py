@@ -54,10 +54,12 @@ class HedgedPortfolio:
         initial_value: float,
         initial_spy_price: float,
         min_equity_weight: float = 0.95,
+        put_commission: float = 0.0065,
     ):
         self.min_equity_weight = min_equity_weight
         self.initial_value = initial_value
-        
+        self.put_commission = put_commission
+
         # Initialize fully invested in SPY
         self.n_spy = initial_value / initial_spy_price
         self.n_puts = 0.0
@@ -176,7 +178,7 @@ class HedgedPortfolio:
         
         # Step 2: Liquidate old puts
         if self.n_puts > 0 and old_put_price > 0:
-            put_proceeds = self.n_puts * old_put_price
+            put_proceeds = self.n_puts * old_put_price - self.n_puts * self.put_commission
             self.cash += put_proceeds
             self.n_puts = 0
             self.put_price = 0
@@ -202,12 +204,13 @@ class HedgedPortfolio:
             # Number of puts to buy
             n_puts_to_buy = actual_put_value / new_put_price
             
+            puts_buy_commission = n_puts_to_buy * self.put_commission
             # Fund from cash first
-            if self.cash >= actual_put_value:
-                self.cash -= actual_put_value
+            if self.cash >= actual_put_value + puts_buy_commission:
+                self.cash -= actual_put_value + puts_buy_commission
             else:
                 # Use available cash, then sell SPY
-                spy_to_sell = actual_put_value - self.cash
+                spy_to_sell = actual_put_value + puts_buy_commission - self.cash
                 self.cash = 0
                 shares_to_sell = spy_to_sell / spy_price
                 self.n_spy -= shares_to_sell

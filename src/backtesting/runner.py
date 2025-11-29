@@ -42,10 +42,12 @@ class BacktestRunner:
         self,
         initial_value: float = 100_000,
         min_equity_weight: float = 0.95,
+        put_trade_commission: float = 0.0065,  # based on Interactive Brokers (commision for spy itself is zero)
     ):
         self.initial_value = initial_value
         self.min_equity_weight = min_equity_weight
         self.results: Dict[str, pd.DataFrame] = {}
+        self.put_trade_commission = put_trade_commission
     
     def run(
         self,
@@ -92,6 +94,7 @@ class BacktestRunner:
             initial_value=self.initial_value,
             initial_spy_price=initial_spy_price,
             min_equity_weight=self.min_equity_weight,
+            put_commission=self.put_trade_commission,
         )
         
         # Track daily values
@@ -197,6 +200,7 @@ def run_strategy_comparison(
     predictions_df: pd.DataFrame = None,
     static_hedge_weight: float = 0.02,
     initial_value: float = 100_000,
+    put_trade_commission: float = 0.0065,  # based on Interactive Brokers (commission for SPY itself is zero)
     verbose: bool = True,
 ) -> Dict[str, pd.DataFrame]:
     """
@@ -226,7 +230,7 @@ def run_strategy_comparison(
         print(f"Initial value: ${initial_value:,}")
         print(f"Static hedge weight: {static_hedge_weight*100:.1f}%")
     
-    runner = BacktestRunner(initial_value=initial_value)
+    runner = BacktestRunner(initial_value=initial_value , put_trade_commission=put_trade_commission)
     
     # Strategy 1: Unhedged (0% hedge)
     def unhedged_weight(date):
