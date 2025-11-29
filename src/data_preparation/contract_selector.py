@@ -59,6 +59,11 @@ class ContractSelector:
         df["date"] = pd.to_datetime(df["date"])
         df["exdate"] = pd.to_datetime(df["exdate"])
         
+        # Ensure optionid is consistently typed as int64
+        # This prevents type mismatch issues when joining with PriceExtractor
+        if "optionid" in df.columns:
+            df["optionid"] = df["optionid"].astype("int64")
+        
         # Calculate days to maturity if not present
         if "days_to_maturity" not in df.columns:
             df["days_to_maturity"] = (df["exdate"] - df["date"]).dt.days

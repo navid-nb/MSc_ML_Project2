@@ -42,6 +42,11 @@ class PriceExtractor:
         df = df.copy()
         df["date"] = pd.to_datetime(df["date"])
         
+        # Ensure optionid is consistently typed as int64
+        # This prevents type mismatch issues when joining
+        if "optionid" in df.columns:
+            df["optionid"] = df["optionid"].astype("int64")
+        
         # Calculate mid price if not present
         if "mid_price" not in df.columns:
             df["mid_price"] = (df["best_bid"] + df["best_offer"]) / 2
@@ -143,9 +148,12 @@ class PriceExtractor:
         if spy_prices.empty:
             return None
         
+        # Ensure optionid is int64 for consistent comparison
+        optionid_int = int(optionid)
+        
         # Get put option prices for the period
         put_mask = (
-            (self.options_df["optionid"] == optionid) &
+            (self.options_df["optionid"] == optionid_int) &
             (self.options_df["date"] >= period_start) &
             (self.options_df["date"] < period_end)
         )

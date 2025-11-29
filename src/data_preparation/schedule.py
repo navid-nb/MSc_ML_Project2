@@ -1,7 +1,9 @@
 """
-Rebalancing schedule generation for monthly hedging strategy.
+Rebalancing schedule generation for hedging strategy.
 
-This module handles the generation of rebalancing dates (first trading day of each month).
+This module handles the generation of rebalancing dates:
+- Monthly: first trading day of each month (for backtesting)
+- Weekly: every N trading days (for training data augmentation)
 """
 
 import pandas as pd
@@ -72,6 +74,45 @@ class RebalancingSchedule:
         )
         
         return pd.DatetimeIndex(rebalancing_dates)
+
+    def generate_weekly(
+        self,
+        start_date: str | pd.Timestamp = None,
+        end_date: str | pd.Timestamp = None,
+        frequency: int = 5,
+    ) -> pd.DatetimeIndex:
+        """
+        Generate rebalancing dates every N trading days.
+        
+        This is used for training data augmentation - more samples than monthly,
+        but the actual backtesting still uses monthly rebalancing.
+        
+        Args:
+            start_date: Optional start date filter (inclusive)
+            end_date: Optional end date filter (inclusive)
+            frequency: Number of trading days between samples (default: 5 = weekly)
+            
+        Returns:
+            DatetimeIndex of rebalancing dates (every N trading days)
+        """
+        dates = self.trading_dates.copy()
+        
+        # Apply date filters if provided
+        if start_date is not None:
+            start_date = pd.to_datetime(start_date)
+            dates = dates[dates >= start_date]
+            
+        if end_date is not None:
+            end_date = pd.to_datetime(end_date)
+            dates = dates[dates <= end_date]
+        
+        if len(dates) == 0:
+            raise ValueError(f"No trading dates found in range {start_date} to {end_date}")
+        
+        # Select every Nth trading day
+        weekly_dates = dates[::frequency]
+        
+        return pd.DatetimeIndex(weekly_dates)
 
     def get_periods(
         self,

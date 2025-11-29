@@ -66,16 +66,25 @@ class RVolFeatureExtractor:
         df = df.drop_duplicates(subset=["date"], keep="first")
         
         # Calculate trailing averages
-        df["rvol_21d"] = df["rvol"].rolling(window=21, min_periods=5).mean()
-        df["rvol_63d"] = df["rvol"].rolling(window=63, min_periods=21).mean()
+        df["rvol_21d"] = df["rvol"].rolling(window=21, min_periods=1).mean()
+        df["rvol_63d"] = df["rvol"].rolling(window=63, min_periods=1).mean()
+        
+        # Fill any leading NaNs with backfill (use next valid value)
+        df["rvol_21d"] = df["rvol_21d"].bfill()
+        df["rvol_63d"] = df["rvol_63d"].bfill()
         
         # Log transform RVol (reduces skewness, handles crisis spikes better)
         df["log_rvol"] = np.log(df["rvol"])
         df["log_rvol_21d"] = np.log(df["rvol_21d"])
         
+        # Fill any NaN in log transforms
+        df["log_rvol_21d"] = df["log_rvol_21d"].bfill()
+        
         # Calculate momentum ratio (short-term / long-term)
         # Values > 1 indicate rising volatility
         df["rvol_ratio"] = df["rvol_21d"] / df["rvol_63d"]
+        # Fill any remaining NaN (edge cases)
+        df["rvol_ratio"] = df["rvol_ratio"].fillna(1.0)
         
         print(f"Prepared RVol data: {len(df)} days")
         print(f"Date range: {df['date'].min().strftime('%Y-%m-%d')} to {df['date'].max().strftime('%Y-%m-%d')}")
@@ -211,7 +220,7 @@ def plot_rvol_features(rvol_features: pd.DataFrame, title: str = None) -> None:
     import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
     
-    fig, axes = plt.subplots(3, 1, figsize=(14, 10), sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
     
     dates = pd.to_datetime(rvol_features["date"])
     
@@ -241,17 +250,6 @@ def plot_rvol_features(rvol_features: pd.DataFrame, title: str = None) -> None:
         ax2.set_ylabel("21d / 63d Ratio")
         ax2.set_title("RVol Momentum (>1 = rising volatility)")
         ax2.grid(True, alpha=0.3)
-    
-    # Plot 3: RVol 5-day Change
-    ax3 = axes[2]
-    if "rvol_change_5d" in rvol_features.columns:
-        change = rvol_features["rvol_change_5d"] * 100
-        colors = ["red" if x > 0 else "green" for x in change]
-        ax3.bar(dates, change, color=colors, alpha=0.7, width=20)
-        ax3.axhline(y=0, color="black", linewidth=0.5)
-        ax3.set_ylabel("5-Day Change (%)")
-        ax3.set_title("RVol 5-Day Momentum")
-        ax3.grid(True, alpha=0.3)
     
     # Format x-axis
     axes[-1].xaxis.set_major_locator(mdates.YearLocator(2))

@@ -63,8 +63,15 @@ class VIXFeatureExtractor:
         
         # Calculate VIX level relative to its rolling mean (z-score)
         df["vix_ma_21d"] = df["vix"].rolling(window=21, min_periods=1).mean()
-        df["vix_std_21d"] = df["vix"].rolling(window=21, min_periods=5).std()
+        df["vix_std_21d"] = df["vix"].rolling(window=21, min_periods=2).std()
+        
+        # Fill leading NaN in vix_std_21d with next valid value (backfill)
+        df["vix_std_21d"] = df["vix_std_21d"].bfill()
+        
         df["vix_zscore"] = (df["vix"] - df["vix_ma_21d"]) / df["vix_std_21d"]
+        
+        # Handle any remaining edge cases
+        df["vix_zscore"] = df["vix_zscore"].fillna(0)
         
         # Calculate intraday range if high/low available
         if "vixh" in df.columns and "vixl" in df.columns:
@@ -206,7 +213,7 @@ def plot_vix_features(vix_features: pd.DataFrame, title: str = None) -> None:
     import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
     
-    fig, axes = plt.subplots(3, 1, figsize=(14, 10), sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
     
     dates = pd.to_datetime(vix_features["date"])
     
@@ -221,31 +228,20 @@ def plot_vix_features(vix_features: pd.DataFrame, title: str = None) -> None:
     ax1.legend(loc="upper right")
     ax1.grid(True, alpha=0.3)
     
-    # Plot 2: VIX Momentum (5-day change)
+    # Plot 2: VIX Z-Score
     ax2 = axes[1]
-    if "vix_change_5d" in vix_features.columns:
-        change_5d = vix_features["vix_change_5d"] * 100
-        colors = ["red" if x > 0 else "green" for x in change_5d]
-        ax2.bar(dates, change_5d, color=colors, alpha=0.7, width=20)
-        ax2.axhline(y=0, color="black", linewidth=0.5)
-        ax2.set_ylabel("5-Day Change (%)")
-        ax2.set_title("VIX 5-Day Momentum")
-        ax2.grid(True, alpha=0.3)
-    
-    # Plot 3: VIX Z-Score
-    ax3 = axes[2]
     if "vix_zscore" in vix_features.columns:
         zscore = vix_features["vix_zscore"]
-        ax3.plot(dates, zscore, color="#A23B72", linewidth=1.5)
-        ax3.fill_between(dates, 0, zscore, where=zscore > 0, alpha=0.3, color="red")
-        ax3.fill_between(dates, 0, zscore, where=zscore <= 0, alpha=0.3, color="green")
-        ax3.axhline(y=0, color="black", linewidth=0.5)
-        ax3.axhline(y=2, color="red", linestyle="--", alpha=0.5, label="Z = 2")
-        ax3.axhline(y=-2, color="green", linestyle="--", alpha=0.5, label="Z = -2")
-        ax3.set_ylabel("Z-Score")
-        ax3.set_title("VIX Z-Score (deviation from 21-day mean)")
-        ax3.legend(loc="upper right")
-        ax3.grid(True, alpha=0.3)
+        ax2.plot(dates, zscore, color="#A23B72", linewidth=1.5)
+        ax2.fill_between(dates, 0, zscore, where=zscore > 0, alpha=0.3, color="red")
+        ax2.fill_between(dates, 0, zscore, where=zscore <= 0, alpha=0.3, color="green")
+        ax2.axhline(y=0, color="black", linewidth=0.5)
+        ax2.axhline(y=2, color="red", linestyle="--", alpha=0.5, label="Z = 2")
+        ax2.axhline(y=-2, color="green", linestyle="--", alpha=0.5, label="Z = -2")
+        ax2.set_ylabel("Z-Score")
+        ax2.set_title("VIX Z-Score (deviation from 21-day mean)")
+        ax2.legend(loc="upper right")
+        ax2.grid(True, alpha=0.3)
     
     # Format x-axis
     axes[-1].xaxis.set_major_locator(mdates.YearLocator(2))

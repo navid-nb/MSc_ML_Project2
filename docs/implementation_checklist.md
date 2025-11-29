@@ -779,7 +779,7 @@ rv_df = RealizedVolCalculator().run(clean_data['taq_1min'])
 
 ```
 Phase 1: Data Preparation
-├── Task 1.1: Rebalancing dates ────────────────────────┐
+├── Task 1.1: Rebalancing dates ────────────────────────┐ OK
 ├── Task 1.2: Contract selection ───────────────────────┤
 └── Task 1.3: Price series extraction ──────────────────┘
                                                         │
