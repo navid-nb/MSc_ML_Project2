@@ -15,6 +15,7 @@ Reference: See B2_Aspects_of_Volatility.md for theoretical background.
 import pandas as pd
 import numpy as np
 from typing import Optional
+from tqdm import tqdm
 
 
 class RealizedVolCalculator:
@@ -63,7 +64,11 @@ class RealizedVolCalculator:
         # Group by date and compute daily RV
         daily_rv = []
         
-        for date, day_data in df.groupby("date"):
+        # Use tqdm for progress if verbose
+        date_groups = list(df.groupby("date"))
+        iterator = tqdm(date_groups, desc="Computing RV") if verbose else date_groups
+        
+        for date, day_data in iterator:
             rv = self._compute_daily_rv(day_data)
             if rv is not None:
                 daily_rv.append({
@@ -238,4 +243,3 @@ def compute_realized_volatility_from_daily(
         df["rvol"] = np.sqrt(df["rv"])
     
     return df[["date", "rv", "rvol"]].dropna()
-
