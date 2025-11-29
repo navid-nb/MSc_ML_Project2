@@ -200,6 +200,7 @@ def run_strategy_comparison(
     predictions_df: pd.DataFrame = None,
     static_hedge_weight: float = 0.02,
     initial_value: float = 100_000,
+    min_equity_weight: float = 0.95,
     put_trade_commission: float = 0.0065,  # based on Interactive Brokers (commission for SPY itself is zero)
     verbose: bool = True,
 ) -> Dict[str, pd.DataFrame]:
@@ -230,7 +231,7 @@ def run_strategy_comparison(
         print(f"Initial value: ${initial_value:,}")
         print(f"Static hedge weight: {static_hedge_weight*100:.1f}%")
     
-    runner = BacktestRunner(initial_value=initial_value , put_trade_commission=put_trade_commission)
+    runner = BacktestRunner(initial_value=initial_value ,min_equity_weight=min_equity_weight, put_trade_commission=put_trade_commission)
     
     # Strategy 1: Unhedged (0% hedge)
     def unhedged_weight(date):

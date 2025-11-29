@@ -24,7 +24,7 @@ class Coverage:
             data["volsurf"] = self._process_volsurf(data["volsurf"])
 
         # optimization
-        data = self._optimize_memory(data)
+        # data = self._optimize_memory(data)
 
         # final report
         self._data_overview(data)

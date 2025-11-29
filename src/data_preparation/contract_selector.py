@@ -93,7 +93,7 @@ class ContractSelector:
 
     def select_contracts(
         self,
-        rebalancing_dates: pd.DatetimeIndex,
+        periods_df: pd.DataFrame,
         verbose: bool = True,
     ) -> pd.DataFrame:
         """
@@ -108,10 +108,10 @@ class ContractSelector:
         """
         results = []
         
-        iterator = tqdm(rebalancing_dates, desc="Selecting contracts") if verbose else rebalancing_dates
+        iterator = tqdm(periods_df.iterrows(), total=len(periods_df), desc="Selecting contracts") if verbose else periods_df.iterrows()
         
-        for rebal_date in iterator:
-            contract = self._select_single_contract(rebal_date)
+        for _, row in iterator:
+            contract = self._select_single_contract(rebal_date=row["period_start"], period_end_date=row["period_end"])
             if contract is not None:
                 results.append(contract)
         
@@ -125,7 +125,7 @@ class ContractSelector:
         
         return result_df
 
-    def _select_single_contract(self, rebal_date: pd.Timestamp) -> dict | None:
+    def _select_single_contract(self, rebal_date: pd.Timestamp, period_end_date: pd.Timestamp) -> dict | None:
         """
         Select the optimal contract for a single rebalancing date.
         
@@ -149,7 +149,8 @@ class ContractSelector:
         # Apply filters
         # 1. Days to maturity filter
         day_options = day_options[
-            (day_options["days_to_maturity"] > self.min_days) &
+            # (day_options["days_to_maturity"] > self.min_days) &
+            (day_options['exdate'] > period_end_date) &
             (day_options["days_to_maturity"] <= self.max_days)
         ]
         if day_options.empty:
