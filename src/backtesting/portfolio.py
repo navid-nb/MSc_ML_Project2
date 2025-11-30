@@ -220,6 +220,11 @@ class HedgedPortfolio:
             self.put_price = new_put_price
             self.current_put_optionid = new_optionid
         
+            # buy spy with remaning cash
+            if self.cash > 0:
+                shares_to_buy = self.cash / spy_price
+                self.n_spy += shares_to_buy
+                self.cash = 0
         # Record snapshot
         snapshot = self.mark_to_market(date, spy_price, new_put_price if self.n_puts > 0 else 0)
         

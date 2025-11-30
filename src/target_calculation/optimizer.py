@@ -78,7 +78,7 @@ def calculate_sharpe(
     Calculate the annualized Sharpe Ratio for a portfolio value series.
     
     Args:
-        portfolio_values: Array of daily portfolio values
+        portfolio_values: array of daily portfolio values
         rf_rate: Annual risk-free rate (default: 2%)
         
     Returns:

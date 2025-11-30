@@ -104,6 +104,7 @@ class BacktestRunner:
         iterator = tqdm(enumerate(rebalancing_dates), total=len(rebalancing_dates), 
                        desc=strategy_name) if verbose else enumerate(rebalancing_dates)
         
+        old_rebal_date = None
         for i, rebal_date in iterator:
             # Get prices for this period
             if rebal_date not in price_paths:
@@ -119,12 +120,16 @@ class BacktestRunner:
             new_put_price = contract_info.get("mid_price", contract_info.get("best_bid", 0))
             
             # Get old put price (from previous period's last day, if exists)
-            if i > 0 and portfolio.n_puts > 0:
-                # Use the put price from the current period's first day for the old put
-                old_put_price = period_prices.iloc[0].get("put_price", 0)
-            else:
-                old_put_price = 0
-            
+            # if i > 0 and portfolio.n_puts > 0:
+            #     # Use the put price from the current period's first day for the old put
+            #     old_put_price = period_prices.iloc[0].get("put_price", 0)
+            # else:
+            #     old_put_price = 0
+            old_put_price = 0
+            if old_rebal_date is not None and portfolio.n_puts > 0:
+                old_period_prices= price_paths[old_rebal_date]
+                old_put_price = old_period_prices.iloc[-1].get("put_price", 0)
+
             # Get target hedge weight
             hedge_weight = get_hedge_weight(rebal_date)
             
@@ -157,6 +162,8 @@ class BacktestRunner:
                     "spy_price": spy_price,
                     "strategy": strategy_name,
                 })
+
+            old_rebal_date = rebal_date
         
         # Create results DataFrame
         results_df = pd.DataFrame(daily_records)
@@ -277,7 +284,26 @@ def run_strategy_comparison(
             rebalancing_dates=rebalancing_dates,
             verbose=verbose,
         )
-    
+
+    # Strategy 4: ideal senario using y_true (to check whether target values are makeing the output better)
+    if predictions_df is not None:
+        pred_df = predictions_df.copy()
+        pred_df["date"] = pd.to_datetime(pred_df["date"])
+        pred_lookup = pred_df.set_index("date")["y_true"].to_dict()
+        
+        def dynamic_weight(date):
+            date = pd.to_datetime(date)
+            return pred_lookup.get(date, static_hedge_weight)  # Fallback to static
+        
+        runner.run(
+            strategy_name="Dynamic ideal (True Value/look ahead)",
+            get_hedge_weight=dynamic_weight,
+            price_paths=price_paths,
+            contract_schedule=contract_schedule,
+            rebalancing_dates=rebalancing_dates,
+            verbose=verbose,
+        )
+
     return runner.results
 
 
