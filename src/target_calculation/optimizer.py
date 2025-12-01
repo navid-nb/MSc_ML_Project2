@@ -281,6 +281,14 @@ class TargetCalculator:
         
         if verbose:
             self._print_summary(target_df)
+            print(f"\n{'=' * 60}")
+            print("SAMPLE TARGETS")
+            print("=" * 60)
+            print("\nFirst 10 periods:")
+            print(target_df.head(10).to_string(index=False))
+
+            print("\nLast 10 periods:")
+            print(target_df.tail(10).to_string(index=False))
         
         return target_df
     
@@ -356,6 +364,124 @@ class TargetCalculator:
         for year, count in years.items():
             if count < 10:
                 results["issues"].append(f"Year {year} has only {count} periods")
-        
+
+        print("=" * 60)
+        print("VALIDATING TARGET DATA")
+        print("=" * 60)
+
+        # Check for extreme Sharpe values
+        extreme_sharpe = target_df["sharpe_opt"].abs() > 10
+        n_extreme = extreme_sharpe.sum()
+
+        if n_extreme > 0:
+            print(f" ️  Found {n_extreme} periods with extreme Sharpe values (|Sharpe| > 10):")
+            print(target_df[extreme_sharpe][["date", "w_opt", "sharpe_opt", "spy_return"]])
+            print("\nInvestigate these manually - may be legitimate crash months!")
+        else:
+            print(f"All {len(target_df)} periods have reasonable Sharpe values   ")
+
+        validation = results
+        if validation['issues']:  # noqa
+            print(f"\nIssues found ({len(validation['issues'])}):")
+            for issue in validation['issues'][:10]:
+                print(f"  - {issue}")
+            if len(validation['issues']) > 10:
+                print(f"  ... and {len(validation['issues']) - 10} more")
+        else:
+            print("\nNo issues found!")
+
         return results
 
+def w_opt_plot(target_df: pd.DataFrame) -> None:
+    # Is the w_opt distribution normal?
+    import matplotlib.pyplot as plt
+
+    print("=" * 70)
+    print("DIAGNOSTIC: OPTIMAL HEDGE WEIGHT ANALYSIS")
+    print("=" * 70)
+
+    # 1. Distribution of w_opt
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+    # Plot 1: Histogram of w_opt
+    ax1 = axes[0, 0]
+    ax1.hist(target_df["w_opt"] * 100, bins=20, edgecolor='black', alpha=0.7)
+    ax1.set_xlabel("Optimal Hedge Weight (%)")
+    ax1.set_ylabel("Frequency")
+    ax1.set_title("Distribution of w_opt")
+    ax1.axvline(x=0, color='red', linestyle='--', label='w=0')
+    ax1.axvline(x=10, color='green', linestyle='--', label='w=10%')
+
+    # Plot 2: w_opt over time
+    ax2 = axes[0, 1]
+    ax2.bar(target_df["date"], target_df["w_opt"] * 100, width=20, alpha=0.7)
+    ax2.set_xlabel("Date")
+    ax2.set_ylabel("Optimal Hedge Weight (%)")
+    ax2.set_title("w_opt Over Time")
+
+    # Plot 3: w_opt vs SPY return (should be negative correlation)
+    ax3 = axes[1, 0]
+    ax3.scatter(target_df["spy_return"] * 100, target_df["w_opt"] * 100, alpha=0.6)
+    ax3.set_xlabel("SPY Monthly Return (%)")
+    ax3.set_ylabel("Optimal Hedge Weight (%)")
+    ax3.set_title("w_opt vs SPY Return (expect negative correlation)")
+    ax3.axhline(y=0, color='gray', linestyle='-', linewidth=0.5)
+    ax3.axvline(x=0, color='gray', linestyle='-', linewidth=0.5)
+
+    # Plot 4: Sharpe improvement from hedging
+    ax4 = axes[1, 1]
+    # Calculate what Sharpe would be with no hedge (w=0)
+    no_hedge_sharpe = target_df["spy_return"] / target_df["spy_return"].std() * np.sqrt(12)  # Rough approximation
+    sharpe_diff = target_df["sharpe_opt"] - no_hedge_sharpe
+    ax4.bar(target_df["date"], sharpe_diff, width=20, alpha=0.7,
+            color=['green' if x > 0 else 'red' for x in sharpe_diff])
+    ax4.set_xlabel("Date")
+    ax4.set_ylabel("Sharpe Improvement from Hedging")
+    ax4.set_title("When Did Hedging Actually Help?")
+    ax4.axhline(y=0, color='black', linewidth=1)
+
+    plt.tight_layout()
+    plt.show()
+
+    # 2. Show months where hedging was most beneficial (w_opt > 5%)
+    print("\n" + "=" * 70)
+    print("MONTHS WHERE HEDGING WAS OPTIMAL (w_opt > 5%)")
+    print("=" * 70)
+    high_hedge = target_df[target_df["w_opt"] > 0.05].sort_values("w_opt", ascending=False)
+    if len(high_hedge) > 0:
+        for _, row in high_hedge.iterrows():
+            print(
+                f"  {row['date'].strftime('%Y-%m')}: w_opt={row['w_opt'] * 100:.1f}%, SPY return={row['spy_return'] * 100:+.1f}%, Sharpe={row['sharpe_opt']:.2f}")
+    else:
+        print("  No months with w_opt > 5%")
+
+    # 3. Check crash months specifically
+    print("\n" + "=" * 70)
+    print("KNOWN CRASH MONTHS - DID MODEL FIND HIGH w_opt?")
+    print("=" * 70)
+    crash_months = ["2011-08", "2015-08", "2018-10", "2018-12", "2020-02", "2020-03", "2022-01", "2022-06", "2022-09"]
+    target_df["year_month"] = target_df["date"].dt.strftime("%Y-%m")
+
+    for crash in crash_months:
+        match = target_df[target_df["year_month"] == crash]
+        if len(match) > 0:
+            row = match.iloc[0]
+            status = "   GOOD" if row["w_opt"] > 0.05 else "✗ LOW" if row["w_opt"] < 0.02 else "~ OK"
+            print(f"  {crash}: w_opt={row['w_opt'] * 100:.1f}%, SPY={row['spy_return'] * 100:+.1f}% {status}")
+        else:
+            print(f"  {crash}: No data")
+
+    target_df = target_df.drop(columns=["year_month"])
+
+    # 4. Summary statistics
+    print("\n" + "=" * 70)
+    print("SUMMARY")
+    print("=" * 70)
+    print(f"Total periods: {len(target_df)}")
+    print(
+        f"w_opt = 0%: {(target_df['w_opt'] < 0.001).sum()} periods ({100 * (target_df['w_opt'] < 0.001).mean():.1f}%)")
+    print(f"w_opt > 5%: {(target_df['w_opt'] > 0.05).sum()} periods ({100 * (target_df['w_opt'] > 0.05).mean():.1f}%)")
+    print(
+        f"w_opt = 10%: {(target_df['w_opt'] > 0.099).sum()} periods ({100 * (target_df['w_opt'] > 0.099).mean():.1f}%)")
+    print(f"\nCorrelation(w_opt, SPY return): {target_df['w_opt'].corr(target_df['spy_return']):.3f}")
+    print("  (Should be NEGATIVE - high hedge when returns are low)")

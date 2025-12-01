@@ -89,7 +89,9 @@ class RealizedVolCalculator:
         if verbose:
             print(f"Computed RVol for {len(result_df)} trading days")
             print(f"Mean annualized RVol: {result_df['rvol'].mean()*100:.1f}%")
-        
+            print(f"\nDaily RVol computed: {len(result_df)} days")
+            print(result_df.head())
+
         return result_df
     
     def _prepare_data(self, df: pd.DataFrame) -> pd.DataFrame:

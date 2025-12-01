@@ -119,6 +119,9 @@ class ContractFeatureExtractor:
         
         if verbose:
             self._print_summary(contract_features)
+            # Display sample
+            print("\nFirst 5 rebalancing dates:")
+            print(contract_features.head().to_string(index=False))
         
         return contract_features
     
@@ -144,7 +147,8 @@ class ContractFeatureExtractor:
                 print(f"  Mean: {iv.mean()*100:.1f}%")
                 print(f"  Min: {iv.min()*100:.1f}%, Max: {iv.max()*100:.1f}%")
     
-    def validate(self, contract_features: pd.DataFrame) -> dict:
+    @staticmethod
+    def validate(contract_features: pd.DataFrame) -> dict:
         """
         Validate the extracted contract features.
         
@@ -194,7 +198,13 @@ class ContractFeatureExtractor:
         # Check chronological order
         if not contract_features["date"].is_monotonic_increasing:
             results["issues"].append("Dates are not in chronological order")
-        
+
+        validation = results
+        print(f"Validation: {'  PASSED' if validation['is_valid'] else '  FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
     
     def get_feature_columns(self) -> list[str]:

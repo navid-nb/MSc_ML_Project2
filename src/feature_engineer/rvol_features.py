@@ -136,7 +136,9 @@ class RVolFeatureExtractor:
         
         if verbose:
             self._print_summary(rvol_features, len(rebal_dates))
-        
+            print("\nFirst 5 rebalancing dates:")
+            print(rvol_features.head().to_string(index=False))
+
         return rvol_features
     
     def _print_summary(self, rvol_features: pd.DataFrame, total_dates: int) -> None:
@@ -197,7 +199,13 @@ class RVolFeatureExtractor:
         # Check chronological order
         if not rvol_features["date"].is_monotonic_increasing:
             results["issues"].append("Dates are not in chronological order")
-        
+
+        validation = results
+        print(f"Validation: {'   PASSED' if validation['is_valid'] else '✗ FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
     
     def get_available_dates(self) -> pd.DatetimeIndex:

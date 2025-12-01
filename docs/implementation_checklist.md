@@ -70,7 +70,7 @@ rebalancing_dates = trading_dates.to_series().groupby(
 
 **Rationale**: We rebalance at the **beginning of each month** but use puts with **~21 business days to expiration** to provide protection until the next monthly rebalancing.
 
-**Status**: ⚠️ **`UniverseSelector` in `src/features/universe.py` does similar filtering** (OTM puts, liquidity checks, moneyness). Needs to be **adapted** to select the **single best contract** per date rather than all valid options.
+**Status**:  ️ **`UniverseSelector` in `src/features/universe.py` does similar filtering** (OTM puts, liquidity checks, moneyness). Needs to be **adapted** to select the **single best contract** per date rather than all valid options.
 
 **Input**:
 - `rebalancing_dates` from Task 1.1 (first trading day of each month)

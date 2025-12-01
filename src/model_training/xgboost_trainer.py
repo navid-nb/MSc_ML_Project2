@@ -257,7 +257,20 @@ class XGBoostHedgeTrainer:
                 "mae": result.mae,
                 "r2": result.r2,
             })
-        
+
+        print("=" * 60)
+        print("MODEL EVALUATION SUMMARY")
+        print("=" * 60)
+        print(f"\nOverall Metrics:")
+        print(f"  RMSE: {metrics['rmse']:.4f} ({metrics['rmse'] * 100:.2f}%)")
+        print(f"  MAE:  {metrics['mae']:.4f} ({metrics['mae'] * 100:.2f}%)")
+        print(f"  R²:   {metrics['r2']:.3f}")
+        print(f"  Directional Accuracy: {metrics['directional_accuracy'] * 100:.1f}%")
+
+        print(f"\nPer-Split Performance:")
+        for split in metrics['per_split']:
+            print(f"  Split {split['split_id']}: RMSE={split['rmse']:.4f}, R²={split['r2']:.3f}")
+
         return metrics
     
     def get_feature_importance(self) -> pd.Series:

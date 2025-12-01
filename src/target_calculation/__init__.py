@@ -13,6 +13,7 @@ from src.target_calculation.optimizer import (
     calculate_sharpe,
     find_optimal_hedge,
     TargetCalculator,
+    w_opt_plot,
 )
 
 __all__ = [

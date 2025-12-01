@@ -129,7 +129,9 @@ class VIXFeatureExtractor:
         
         if verbose:
             self._print_summary(vix_features, len(rebal_dates))
-        
+            print("\nFirst 5 rebalancing dates:")
+            print(vix_features.head().to_string(index=False))
+
         return vix_features
     
     def _print_summary(self, vix_features: pd.DataFrame, total_dates: int) -> None:
@@ -190,7 +192,13 @@ class VIXFeatureExtractor:
         # Check chronological order
         if not vix_features["date"].is_monotonic_increasing:
             results["issues"].append("Dates are not in chronological order")
-        
+
+        validation = results
+        print(f"Validation: {'  PASSED' if validation['is_valid'] else '  FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
     
     def get_available_dates(self) -> pd.DatetimeIndex:

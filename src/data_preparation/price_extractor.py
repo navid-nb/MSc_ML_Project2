@@ -227,7 +227,8 @@ class PriceExtractor:
         print(f"\nMissing put prices:")
         print(f"  Total: {total_missing} / {total_days} ({100*total_missing/total_days:.2f}%)")
 
-    def validate(self, price_paths: Dict[pd.Timestamp, pd.DataFrame]) -> dict:
+    @staticmethod
+    def validate(price_paths: Dict[pd.Timestamp, pd.DataFrame]) -> dict:
         """
         Validate the extracted price paths.
         
@@ -293,12 +294,32 @@ class PriceExtractor:
             results["issues"].append(
                 f"High missing put price rate: {missing_put}/{total_days} ({100*missing_put/total_days:.1f}%)"
             )
-        
+
+        validation = results
+        print("=" * 60)
+        print("PRICE EXTRACTION VALIDATION")
+        print("=" * 60)
+        print(f"Total periods: {validation['total_periods']}")
+        print(f"Validation passed: {'  YES' if validation['is_valid'] else '  NO'}")
+
+        print(f"\nStatistics:")
+        for key, value in validation['stats'].items():
+            print(f"  {key}: {value:.2f}" if isinstance(value, float) else f"  {key}: {value}")
+
+        if validation['issues']:
+            print(f"\nIssues found ({len(validation['issues'])}):")
+            for issue in validation['issues'][:10]:
+                print(f"  - {issue}")
+            if len(validation['issues']) > 10:
+                print(f"  ... and {len(validation['issues']) - 10} more")
+        else:
+            print("\nNo issues found!")
+
         return results
 
+    @staticmethod
     def to_dataframe(
-        self,
-        price_paths: Dict[pd.Timestamp, pd.DataFrame],
+            price_paths: Dict[pd.Timestamp, pd.DataFrame],
     ) -> pd.DataFrame:
         """
         Convert price paths dictionary to a single DataFrame.
@@ -323,6 +344,17 @@ class PriceExtractor:
         # Reorder columns
         cols = ["rebal_date", "date", "spy_price", "put_price", "put_bid", "put_ask"]
         cols = [c for c in cols if c in combined.columns]
-        
-        return combined[cols]
 
+        all_prices_df = combined[cols]
+        print("=" * 60)
+        print("COMBINED PRICE DATA")
+        print("=" * 60)
+        print(f"Total observations: {len(all_prices_df):,}")
+        print(f"Periods: {all_prices_df['rebal_date'].nunique()}")
+        print(
+            f"Date range: {all_prices_df['date'].min().strftime('%Y-%m-%d')} to {all_prices_df['date'].max().strftime('%Y-%m-%d')}")
+
+        print(f"\nSample rows:")
+        print(all_prices_df.sample(10, random_state=42).to_string(index=False))
+
+        return all_prices_df

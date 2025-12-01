@@ -120,9 +120,9 @@ class ContractSelector:
         
         result_df = pd.DataFrame(results)
         
-        if verbose:
-            self._print_summary(result_df)
-        
+        # if verbose:
+            # self.print_summary(result_df)
+
         return result_df
 
     def _select_single_contract(self, rebal_date: pd.Timestamp, period_end_date: pd.Timestamp) -> dict | None:
@@ -210,24 +210,47 @@ class ContractSelector:
             "open_interest": best_option.get("open_interest", 0),
         }
 
-    def _print_summary(self, result_df: pd.DataFrame) -> None:
+    @staticmethod
+    def print_summary(rebalancing_dates: pd.DatetimeIndex, contract_schedule: pd.DataFrame, validation: pd.DataFrame) -> None:
         """Print summary statistics for selected contracts."""
-        print(f"\n{'=' * 60}")
-        print("CONTRACT SELECTION SUMMARY")
+        print("First 5 contracts:")
+        display_cols = ['rebal_date', 'exdate', 'days_to_maturity', 'strike_price',
+                        'spot_price', 'moneyness', 'mid_price', 'impl_volatility']
+        print(contract_schedule[display_cols].head().to_string(index=False))
+
+        print("\nLast 5 contracts:")
+        print(contract_schedule[display_cols].tail().to_string(index=False))
+
+        # Sample some contracts from different years
+        print("\nSample contracts from different periods:")
+        for year in [2010, 2015, 2020, 2024]:
+            year_contracts = contract_schedule[
+                contract_schedule['rebal_date'].dt.year == year
+                ]
+            if len(year_contracts) > 0:
+                sample = year_contracts.iloc[0]
+                print(f"  {year}: K=${sample['strike_price']:.2f}, S=${sample['spot_price']:.2f}, "
+                      f"K/S={sample['moneyness']:.4f}, DTM={sample['days_to_maturity']}, "
+                      f"Price=${sample['mid_price']:.2f}")
+
         print("=" * 60)
-        print(f"Total contracts selected: {len(result_df)}")
-        print(f"\nDays to maturity:")
-        print(f"  Mean: {result_df['days_to_maturity'].mean():.1f}")
-        print(f"  Min:  {result_df['days_to_maturity'].min()}")
-        print(f"  Max:  {result_df['days_to_maturity'].max()}")
-        print(f"\nMoneyness (K/S):")
-        print(f"  Mean: {result_df['moneyness'].mean():.4f}")
-        print(f"  Min:  {result_df['moneyness'].min():.4f}")
-        print(f"  Max:  {result_df['moneyness'].max():.4f}")
-        print(f"\nMid Price ($):")
-        print(f"  Mean: {result_df['mid_price'].mean():.2f}")
-        print(f"  Min:  {result_df['mid_price'].min():.2f}")
-        print(f"  Max:  {result_df['mid_price'].max():.2f}")
+        print("CONTRACT VALIDATION RESULTS")
+        print("=" * 60)
+        print(f"Total contracts: {validation['total_contracts']}")
+        print(f"Validation passed: {'   YES' if validation['is_valid'] else '✗ NO'}")
+
+        if validation['issues']:
+            print("\nIssues found:")
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+        else:
+            print("\nNo issues found!")
+
+        # Additional checks
+        print(f"\nCoverage check:")
+        print(f"  Rebalancing dates: {len(rebalancing_dates)}")
+        print(f"  Contracts selected: {len(contract_schedule)}")
+        print(f"  Missing: {len(rebalancing_dates) - len(contract_schedule)}")
 
     def validate(self, contract_df: pd.DataFrame) -> dict:
         """
@@ -281,6 +304,6 @@ class ContractSelector:
         if not contract_df["rebal_date"].is_monotonic_increasing:
             results["issues"].append("Rebalancing dates are not in chronological order")
             results["is_valid"] = False
-        
+
         return results
 

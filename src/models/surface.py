@@ -435,6 +435,195 @@ class OptimalSurfaceModeler:
         return pd.DataFrame(stats_results), pd.DataFrame(params_results)
 
 
+class BetaFeatureExtractor:
+    """
+    Extracts beta features for rebalancing dates from daily surface parameters.
+
+    Can be initialized with:
+    1. Pre-computed betas (from BetaCalibrator or surface.py)
+    2. Or compute betas on-the-fly from universe data
+    """
+
+    # Human-readable labels for the Goncalves parametric betas
+    BETA_LABELS = {
+        "beta_1": "Level/Intercept",
+        "beta_2": "Slope Decay",
+        "beta_3": "Skew",
+        "beta_4": "Smile",
+        "beta_5": "Smirk/Tail",
+    }
+
+    def __init__(self, surface_model_params: pd.DataFrame):
+        """
+        Initialize with daily surface model parameters.
+
+        Args:
+            surface_model_params: DataFrame with columns: date, beta_1, beta_2, ...
+                                 Can come from BetaCalibrator.calibrate() or
+                                 OptimalSurfaceModeler.run()
+        """
+        self.daily_betas, self.beta_columns = self._prepare_betas(surface_model_params)
+
+    @staticmethod
+    def _prepare_betas(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+        """Prepare and validate the beta DataFrame."""
+        df = df.copy()
+
+        # Ensure date column is datetime
+        df["date"] = pd.to_datetime(df["date"])
+
+        # Dynamically detect beta columns (beta_1, beta_2, ..., beta_N)
+        beta_cols = sorted(
+            [col for col in df.columns if col.startswith("beta_")],
+            key=lambda x: int(x.split("_")[1]),
+        )
+
+        if not beta_cols:
+            raise ValueError("No beta columns found in surface_model_params")
+
+        print(
+            f"Detected {len(beta_cols)} beta columns: {beta_cols[0]} to {beta_cols[-1]}"
+        )
+
+        # Select only relevant columns
+        cols_to_keep = ["date"] + beta_cols
+        df = df[cols_to_keep].copy()
+
+        # Sort by date
+        df = df.sort_values("date").reset_index(drop=True)
+
+        # Remove duplicates (keep first if multiple per day)
+        df = df.drop_duplicates(subset=["date"], keep="first")
+
+        return df, beta_cols
+
+    def extract_features(
+        self,
+        rebalancing_dates: pd.DatetimeIndex,
+        verbose: bool = True,
+    ) -> pd.DataFrame:
+        """
+        Extract beta features for rebalancing dates.
+
+        Args:
+            rebalancing_dates: DatetimeIndex of monthly rebalancing dates
+            verbose: Whether to print summary
+
+        Returns:
+            DataFrame with columns: [date, beta_1, beta_2, beta_3, beta_4, beta_5]
+        """
+        # Convert to list of timestamps for matching
+        rebal_dates = pd.to_datetime(rebalancing_dates)
+
+        # Filter to rebalancing dates
+        beta_features = self.daily_betas[
+            self.daily_betas["date"].isin(rebal_dates)
+        ].copy()
+
+        # Check for missing dates
+        matched_dates = set(beta_features["date"])
+        missing_dates = [d for d in rebal_dates if d not in matched_dates]
+
+        if missing_dates and verbose:
+            print(f"Warning: {len(missing_dates)} rebalancing dates have no beta data")
+            print(f"  First missing: {missing_dates[0].strftime('%Y-%m-%d')}")
+
+        # Sort by date
+        beta_features = beta_features.sort_values("date").reset_index(drop=True)
+
+        if verbose:
+            self._print_summary(beta_features, len(rebal_dates))
+            print("\nFirst 5 extracted features from betas:")
+            print(beta_features.head().to_string(index=False))
+
+        return beta_features
+
+    def _print_summary(self, beta_features: pd.DataFrame, total_dates: int) -> None:
+        """Print summary statistics."""
+        print(f"\n{'=' * 60}")
+        print("BETA FEATURE EXTRACTION")
+        print("=" * 60)
+        print(f"Rebalancing dates requested: {total_dates}")
+        print(f"Beta features extracted: {len(beta_features)}")
+        print(f"Coverage: {100 * len(beta_features) / total_dates:.1f}%")
+
+        print(f"\nBeta statistics ({len(self.beta_columns)} features):")
+        for col in self.beta_columns:
+            values = beta_features[col]
+            # Use label if available, otherwise just the column name
+            label = self.BETA_LABELS.get(col, col)
+            print(f"  {col} ({label}):")
+            print(f"    Mean: {values.mean():.4f}, Std: {values.std():.4f}")
+            print(f"    Min: {values.min():.4f}, Max: {values.max():.4f}")
+
+    def validate(self, beta_features: pd.DataFrame) -> dict:
+        """
+        Validate the extracted beta features.
+
+        Args:
+            beta_features: DataFrame from extract_features()
+
+        Returns:
+            Dictionary with validation results
+        """
+        results = {
+            "total_rows": len(beta_features),
+            "n_beta_features": len(self.beta_columns),
+            "is_valid": True,
+            "issues": [],
+        }
+
+        # Check for missing values
+        for col in self.beta_columns:
+            n_missing = beta_features[col].isna().sum()
+            if n_missing > 0:
+                results["issues"].append(f"{col} has {n_missing} missing values")
+                results["is_valid"] = False
+
+        # Check for duplicate dates
+        n_duplicates = beta_features.duplicated(subset=["date"]).sum()
+        if n_duplicates > 0:
+            results["issues"].append(f"Found {n_duplicates} duplicate dates")
+            results["is_valid"] = False
+
+        # Check for extreme values (potential data issues)
+        for col in self.beta_columns:
+            values = beta_features[col].dropna()
+            if len(values) > 0:
+                # Check for values more than 5 std from mean
+                mean, std = values.mean(), values.std()
+                if std > 0:  # Avoid division by zero
+                    n_extreme = ((values - mean).abs() > 5 * std).sum()
+                    if n_extreme > 0:
+                        results["issues"].append(
+                            f"{col} has {n_extreme} extreme values (>5 std from mean)"
+                        )
+
+        # Check chronological order
+        if not beta_features["date"].is_monotonic_increasing:
+            results["issues"].append("Dates are not in chronological order")
+
+        validation = results
+        print(f"\nValidation: {'  PASSED' if validation['is_valid'] else '  FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
+        return results
+
+    def get_available_dates(self) -> pd.DatetimeIndex:
+        """Return all dates with available beta data."""
+        return pd.DatetimeIndex(self.daily_betas["date"])
+
+    def get_beta_columns(self) -> list[str]:
+        """Return the list of beta column names."""
+        return self.beta_columns.copy()
+
+    def get_n_features(self) -> int:
+        """Return the number of beta features."""
+        return len(self.beta_columns)
+
+
 def get_best_model(
     universe_df: pd.DataFrame,
     search_engine: SurfaceGridSearch,

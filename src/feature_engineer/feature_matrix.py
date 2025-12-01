@@ -127,6 +127,15 @@ class FeatureMatrixAssembler:
         
         if verbose:
             self._print_summary()
+            print(f"\n{'=' * 60}")
+            print("TRAINING DATA SAMPLE")
+            print("=" * 60)
+            print(f"\nSelected features: {self.get_feature_cols()}")
+            print(f"\nFirst 5 rows:")
+            print(self.training_df.head())
+
+            print(f"\nLast 5 rows:")
+            print(self.training_df.tail())
         
         return merged
     
@@ -285,7 +294,13 @@ class FeatureMatrixAssembler:
         # Check expected row count (~180 for 15 years of monthly data)
         if len(self.training_df) < 100:
             results["issues"].append(f"Only {len(self.training_df)} samples (expected ~180)")
-        
+
+        validation = results
+        print(f"Validation: {'  PASSED' if validation['is_valid'] else '  FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
     
     def save(self, filepath: str) -> None:

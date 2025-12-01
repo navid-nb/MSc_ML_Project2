@@ -251,7 +251,13 @@ class WalkForwardValidator:
                 results["issues"].append(
                     f"Splits {i-1} and {i}: Test periods not in chronological order"
                 )
-        
+
+        validation = results
+        print(f"\nValidation: {'  PASSED' if validation['is_valid'] else '  FAILED'}")
+        if validation['issues']:
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
     
     def get_all_test_dates(self) -> pd.DatetimeIndex:

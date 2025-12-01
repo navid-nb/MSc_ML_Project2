@@ -147,8 +147,32 @@ class RebalancingSchedule:
                 "period_end": period_end,
                 "trading_days": trading_days,
             })
-        
-        return pd.DataFrame(periods)
+
+        periods_df = pd.DataFrame(periods)
+
+        print(f"Generated {len(periods_df)} rebalancing periods")
+        print(f"\nTrading days per period statistics:")
+        print(periods_df['trading_days'].describe())
+
+        print(f"\nFirst 5 periods:")
+        print(periods_df.head().to_string(index=False))
+
+        print(f"\nLast 5 periods:")
+        print(periods_df.tail().to_string(index=False))
+
+        return periods_df
+
+    @staticmethod
+    def print_summary(rebalancing_dates_monthly, rebalancing_dates_weekly):
+        print("=" * 60)
+        print("REBALANCING SCHEDULE COMPARISON")
+        print("=" * 60)
+        print(f"\nMonthly dates: {len(rebalancing_dates_monthly)} (for backtesting)")
+        print(f"Weekly dates:  {len(rebalancing_dates_weekly)} (for training)")
+        print(f"Data augmentation factor: {len(rebalancing_dates_weekly) / len(rebalancing_dates_monthly):.1f}x")
+        print(f"\nFirst 10 weekly dates:")
+        for d in rebalancing_dates_weekly[:10]:
+            print(f"  {d.strftime('%Y-%m-%d')} ({d.strftime('%A')})")
 
     def validate(self, rebalancing_dates: pd.DatetimeIndex | pd.Series) -> dict:
         """
@@ -207,6 +231,24 @@ class RebalancingSchedule:
                     f"{date.strftime('%Y-%m-%d')} is not the first trading day of the month"
                 )
                 results["is_valid"] = False
-        
+
+        validation = results
+        print("=" * 60)
+        print("VALIDATION RESULTS")
+        print("=" * 60)
+        print(f"Total rebalancing dates: {validation['total_dates']}")
+        print(f"Years covered: {validation['years_covered']}")
+        print(f"Expected: ~{validation['years_covered'] * 12} dates (12 per year)")
+        print(f"\nDates per year:")
+        for year, count in validation['dates_per_year'].items():
+            status = "OK" if count >= 11 else "ERROR"
+            print(f"  {year}: {count} months {status}")
+
+        print(f"\nValidation passed: {'  YES' if validation['is_valid'] else '  NO'}")
+        if validation['issues']:
+            print("Issues found:")
+            for issue in validation['issues']:
+                print(f"  - {issue}")
+
         return results
 
