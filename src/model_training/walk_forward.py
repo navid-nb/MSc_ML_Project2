@@ -30,13 +30,7 @@ class SplitInfo:
 class WalkForwardValidator:
     """
     Creates walk-forward validation splits for time series data.
-    
-    Uses an expanding training window:
-    - Split 1: Train 2010-2017, Test 2018
-    - Split 2: Train 2010-2018, Test 2019
-    - Split 3: Train 2010-2019, Test 2020
-    - etc.
-    
+
     This ensures:
     - No data leakage (test always after train)
     - Realistic simulation (model trained on all available history)

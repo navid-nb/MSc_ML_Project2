@@ -244,7 +244,7 @@ class SurfaceGridSearch:
         configs = []
 
         alphas_param = np.logspace(-2, 1, 20)
-        l1_fine = np.linspace(0.001, 0.01, 10)
+        l1_fine = np.linspace(0.001, 0.005, 10)
 
         # 1.B: Ridge
         for a in alphas_param:
@@ -701,7 +701,7 @@ def plot_parametric_betas(surface_model_params: pd.DataFrame) -> None:
     axes[-1].set_xlabel("Date", fontsize=11)
 
     fig.suptitle(
-        "Evolution of Implied Volatility Surface Parameters (2010-2024)",
+        "Evolution of Implied Volatility Surface Parameters (2007-2024)",
         fontsize=14,
         fontweight="bold",
         y=0.995,
