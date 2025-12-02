@@ -9,13 +9,6 @@ This module contains components for:
 - Task 3.5: Full feature matrix assembly
 """
 
-from src.feature_engineer.beta_features import (
-    ParametricGoncalvesFactors,
-    BetaCalibrator,
-    BetaFeatureExtractor,
-    plot_betas,
-)
-
 from src.feature_engineer.vix_features import (
     VIXFeatureExtractor,
     plot_vix_features,
@@ -38,11 +31,6 @@ from src.feature_engineer.feature_matrix import (
 )
 
 __all__ = [
-    # Beta features (Task 3.1)
-    "ParametricGoncalvesFactors",
-    "BetaCalibrator",
-    "BetaFeatureExtractor",
-    "plot_betas",
     # VIX features (Task 3.2)
     "VIXFeatureExtractor",
     "plot_vix_features",
