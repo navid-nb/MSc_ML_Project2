@@ -668,11 +668,11 @@ def plot_parametric_betas(surface_model_params: pd.DataFrame) -> None:
 
     colors = ["#2E86AB", "#A23B72", "#F18F01", "#C73E1D", "#3B1F2B"]
     labels = [
-        "β₁ (Level/Intercept)",
-        "β₂ (Slope Decay)",
-        "β₃ (Skew)",
-        "β₄ (Smile)",
-        "β₅ (Smirk/Tail)",
+        "β₁ (Long-term ATM IV)",
+        "β₂ (Time to maturity slope)",
+        "β₃ (Moneyness slope)",
+        "β₄ (Smile attenuation)",
+        "β₅ (Smirk)",
     ]
 
     for i, (col, ax) in enumerate(zip(beta_cols, axes)):
